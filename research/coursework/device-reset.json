@@ -1,0 +1,14 @@
+{
+  "checkedAt": "2026-12-04T20:43:13.113719+08:00",
+  "target": "127.0.0.1:5555",
+  "tests": [
+    {
+      "name": "cold-start-and-final-home",
+      "passed": true,
+      "detail": {
+        "count": 6,
+        "total": 64
+      }
+    }
+  ]
+}

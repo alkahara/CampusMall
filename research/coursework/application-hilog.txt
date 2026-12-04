@@ -1,0 +1,28 @@
+12-04 20:41:56.320 31174 31174 I A01000/CampusMall: state category=featured count=0 total=0 loading=true revision=0
+12-04 20:41:56.661 31174 31174 I A01000/CampusMall: state category=featured count=6 total=64 loading=false revision=0
+12-04 20:41:56.993 31174 31174 D A01000/CampusMallLazy: visible category=featured id=phone-0-0
+12-04 20:41:56.993 31174 31174 D A01000/CampusMallLazy: visible category=featured id=clothing-0-0
+12-04 20:41:56.993 31174 31174 D A01000/CampusMallLazy: visible category=featured id=style-0-0
+12-04 20:42:08.264 31174 31174 I A01000/CampusMall: state category=featured count=0 total=0 loading=true revision=0
+12-04 20:42:08.592 31174 31174 I A01000/CampusMall: state category=featured count=4 total=4 loading=false revision=0
+12-04 20:42:08.827 31174 31174 D A01000/CampusMallLazy: visible category=featured id=clothing-1-0
+12-04 20:42:08.827 31174 31174 D A01000/CampusMallLazy: visible category=featured id=clothing-1-1
+12-04 20:42:08.827 31174 31174 D A01000/CampusMallLazy: visible category=featured id=clothing-1-2
+12-04 20:42:08.827 31174 31174 D A01000/CampusMallLazy: visible category=featured id=clothing-1-3
+12-04 20:42:31.500 31174 31174 I A01000/CampusMall: state category=featured count=0 total=0 loading=true revision=0
+12-04 20:42:31.891 31174 31174 I A01000/CampusMall: state category=featured count=6 total=64 loading=false revision=0
+12-04 20:42:32.264 31174 31174 D A01000/CampusMallLazy: visible category=featured id=phone-0-0
+12-04 20:42:32.264 31174 31174 D A01000/CampusMallLazy: visible category=featured id=clothing-0-0
+12-04 20:42:32.264 31174 31174 D A01000/CampusMallLazy: visible category=featured id=style-0-0
+12-04 20:42:38.720 31174 31174 I A01000/CampusMall: state category=featured count=0 total=0 loading=true revision=0
+12-04 20:42:39.094 31174 31174 I A01000/CampusMall: state category=featured count=0 total=0 loading=false revision=0
+12-04 20:42:47.964 31174 31174 I A01000/CampusMall: state category=featured count=0 total=0 loading=true revision=0
+12-04 20:42:48.363 31174 31174 I A01000/CampusMall: state category=featured count=6 total=64 loading=false revision=0
+12-04 20:42:48.793 31174 31174 D A01000/CampusMallLazy: visible category=featured id=phone-0-0
+12-04 20:42:48.793 31174 31174 D A01000/CampusMallLazy: visible category=featured id=clothing-0-0
+12-04 20:42:48.794 31174 31174 D A01000/CampusMallLazy: visible category=featured id=style-0-0
+12-04 20:43:01.261  1656  1656 I A01000/CampusMall: state category=featured count=0 total=0 loading=true revision=0
+12-04 20:43:01.842  1656  1656 I A01000/CampusMall: state category=featured count=6 total=64 loading=false revision=0
+12-04 20:43:02.585  1656  1656 D A01000/CampusMallLazy: visible category=featured id=phone-0-0
+12-04 20:43:02.605  1656  1656 D A01000/CampusMallLazy: visible category=featured id=clothing-0-0
+12-04 20:43:02.605  1656  1656 D A01000/CampusMallLazy: visible category=featured id=style-0-0

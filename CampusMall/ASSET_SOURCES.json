@@ -1,0 +1,98 @@
+[
+  {
+    "file": "products/phone_0.jpg",
+    "source": "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "5217619924b067834975209d0546201298fd52e1bc81b3ba8a5e3b5eb89221e5",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/phone_1.jpg",
+    "source": "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "f5885b2270b112e85bd751641b8798f39fcf137be78b3942153cbffa7ecc027c",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/phone_2.jpg",
+    "source": "https://images.unsplash.com/photo-1512499617640-c74ae3a79d37?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "6afd5fcbd9a2d79ac0304c268c0fa49b49c0b9504aed2599c2eebb14a3bacb9f",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/phone_3.jpg",
+    "source": "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "426109b9374e81cefc08132fceabcfe4c34c3facc6d87e7a96ac96a2bd50078a",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/clothing_0.jpg",
+    "source": "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "80d0a78cc03b59347cc672eeb4026e72376814b863be7cbae5c5f3f522c0772d",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/clothing_1.jpg",
+    "source": "https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "b99961fc1ce24c18f117ca7ee5e6fe33e275cb6fcc21344ef369d79a320c9a3a",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/clothing_2.jpg",
+    "source": "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "4447bcc83153c74744441ebf3218f56d869af80b5767b6d846773b4119ff8605",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/clothing_3.jpg",
+    "source": "https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "ba78e3f119f7474b6fc2f55dbbabf31181eb569ba7959f85ae596899760c5574",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/style_0.jpg",
+    "source": "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "e3cb6782cbf43917108a52596ff8dae84f02d11afbcd5c992fb947a585888f27",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/style_1.jpg",
+    "source": "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "ee8c487fa330eb42a06e5b82295a00b46f62d2e76249a4a9425429038cfc5a3b",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/style_2.jpg",
+    "source": "https://images.unsplash.com/photo-1521369909029-2afed882baee?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "31c215400604bdac1261dad48a891ff36d415f3c2eb75f4ec6abf815dbf7632a",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/style_3.jpg",
+    "source": "https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "10950722757664577a19c0967f7fcda52def865e39a468aa2d1cf2115801d326",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/home_0.jpg",
+    "source": "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "c29b159660b501d0917f13955e48bd2978cd009d26c6570723b7f763626aa13c",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/home_1.jpg",
+    "source": "https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "b9c5b17508afeada0fc46f0c2446d0d9150b8055b9001059b77cf17235efe6c9",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/home_2.jpg",
+    "source": "https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "e2fd25bd02c29c5ec6cbfe716ae783ef565aaca68d443220f5977991b7fbdd23",
+    "purpose": "课程商品示意图；非真实销售记录"
+  },
+  {
+    "file": "products/home_3.jpg",
+    "source": "https://images.unsplash.com/photo-1485955900006-10f4d324d411?auto=format&fit=crop&w=640&h=700&q=82&fm=jpg",
+    "sha256": "e6668d0fb0d898f378a4c4dd6d47e6b1589bb5541dc2f3258335aeee8737bd98",
+    "purpose": "课程商品示意图；非真实销售记录"
+  }
+]

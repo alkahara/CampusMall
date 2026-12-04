@@ -1,0 +1,162 @@
+{
+  "checkedAt": "2026-12-04T21:12:04.203938+08:00",
+  "app": "CampusMall",
+  "bundle": "com.example.campusmall",
+  "api": 24,
+  "unitTests": {
+    "passed": 8,
+    "failed": 0
+  },
+  "deviceTests": [
+    {
+      "name": "category-featured",
+      "passed": true,
+      "detail": {
+        "total": 64,
+        "visibleProductIds": [
+          "phone-0-0",
+          "clothing-0-0",
+          "style-0-0"
+        ]
+      }
+    },
+    {
+      "name": "category-phone",
+      "passed": true,
+      "detail": {
+        "total": 16,
+        "visibleProductIds": [
+          "phone-0-0",
+          "phone-1-0",
+          "phone-2-0"
+        ]
+      }
+    },
+    {
+      "name": "category-clothing",
+      "passed": true,
+      "detail": {
+        "total": 16,
+        "visibleProductIds": [
+          "clothing-0-0",
+          "clothing-1-0",
+          "clothing-2-0"
+        ]
+      }
+    },
+    {
+      "name": "category-style",
+      "passed": true,
+      "detail": {
+        "total": 16,
+        "visibleProductIds": [
+          "style-0-0",
+          "style-1-0",
+          "style-2-0"
+        ]
+      }
+    },
+    {
+      "name": "category-home",
+      "passed": true,
+      "detail": {
+        "total": 16,
+        "visibleProductIds": [
+          "home-0-0",
+          "home-1-0",
+          "home-2-0"
+        ]
+      }
+    },
+    {
+      "name": "pagination-finite-end",
+      "passed": true,
+      "detail": {
+        "counts": [
+          6,
+          6,
+          6,
+          12,
+          12,
+          12,
+          16,
+          16,
+          16
+        ],
+        "finalCount": 16
+      }
+    },
+    {
+      "name": "pull-to-refresh",
+      "passed": true,
+      "detail": {
+        "before": [
+          "product-phone-0-0",
+          "product-phone-1-0",
+          "product-phone-2-0"
+        ],
+        "after": [
+          "product-phone-3-0",
+          "product-phone-0-1",
+          "product-phone-1-1"
+        ],
+        "count": [
+          6,
+          16
+        ]
+      }
+    },
+    {
+      "name": "search-and-detail-return",
+      "passed": true,
+      "detail": {
+        "search": "卫衣",
+        "count": 4
+      }
+    },
+    {
+      "name": "system-back-from-detail",
+      "passed": true,
+      "detail": {
+        "preservedSearch": true
+      }
+    },
+    {
+      "name": "search-empty",
+      "passed": true,
+      "detail": {
+        "count": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "search-clear-recovery",
+      "passed": true,
+      "detail": {
+        "count": [
+          6,
+          64
+        ]
+      }
+    },
+    {
+      "name": "cold-start-and-final-home",
+      "passed": true,
+      "detail": {
+        "count": 6,
+        "total": 64
+      }
+    }
+  ],
+  "hapSha256": "241262821abba05fc522ff85f24901cf3eb3474892b5d8342bc477830bcb05bc",
+  "sourceRoot": "D:\\大三上\\课程\\软件工程\\期末作业\\CampusMall",
+  "buildRoot": "D:\\HarmonyProjects\\CampusMall",
+  "limitations": [
+    "local emulator only",
+    "unsigned HAP",
+    "offline simulated catalogue",
+    "not submitted to course platform"
+  ]
+}

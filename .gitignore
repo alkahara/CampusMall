@@ -1,0 +1,21 @@
+# Local state and generated output
+**/.hvigor/
+**/.idea/
+**/oh_modules/
+**/node_modules/
+**/build/
+**/__pycache__/
+**/local.properties
+*.pyc
+*.p12
+*.p7b
+*.cer
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+tmp/
+dev/
+*.zip
+*.zip.sha256

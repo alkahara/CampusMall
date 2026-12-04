@@ -1,0 +1,26 @@
+{
+  "checkedAt": "2026-12-04T20:25:34.826539+08:00",
+  "target": "127.0.0.1:5555",
+  "tests": [
+    {
+      "name": "pull-to-refresh",
+      "passed": true,
+      "detail": {
+        "before": [
+          "product-phone-0-0",
+          "product-phone-1-0",
+          "product-phone-2-0"
+        ],
+        "after": [
+          "product-phone-3-0",
+          "product-phone-0-1",
+          "product-phone-1-1"
+        ],
+        "count": [
+          6,
+          16
+        ]
+      }
+    }
+  ]
+}

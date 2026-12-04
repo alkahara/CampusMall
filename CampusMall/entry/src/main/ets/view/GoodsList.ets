@@ -1,0 +1,88 @@
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { Product, CatalogSnapshot } from '../model/Product';
+import { ProductRepository } from '../data/ProductRepository';
+import { CatalogController } from '../viewmodel/CatalogController';
+import { ProductDataSource } from '../viewmodel/ProductDataSource';
+import { ProductCard } from './ProductCard';
+@Component
+export struct GoodsList {
+  @Prop categoryId: string = 'featured';
+  @Prop @Watch('onQueryChanged') keyword: string = '';
+  onOpen: (product: Product) => void = () => {};
+  private source: ProductDataSource = new ProductDataSource();
+  private scroller: Scroller = new Scroller();
+  private controller?: CatalogController;
+  @State total: number = 0;
+  @State count: number = 0;
+  @State loading: boolean = true;
+  @State refreshing: boolean = false;
+  @State hasMore: boolean = true;
+  @State revision: number = 0;
+  @State error: string = '';
+  @State updated: string = '下拉刷新，发现更多好物';
+  private alive: boolean = false;
+  aboutToAppear(): void {
+    this.alive = true;
+    this.controller = new CatalogController(new ProductRepository(), (snapshot: CatalogSnapshot) => {
+      if (!this.alive) { return; }
+      this.source.update(snapshot.items);
+      this.count = snapshot.items.length; this.total = snapshot.total; this.loading = snapshot.loading;
+      this.refreshing = snapshot.refreshing; this.hasMore = snapshot.hasMore;
+      this.revision = snapshot.revision; this.error = snapshot.error;
+      if (!snapshot.loading && snapshot.revision > 0) { this.updated = '已刷新 · 推荐第 ' + (snapshot.revision + 1) + ' 轮'; }
+      hilog.info(0x1000, 'CampusMall', 'state category=%{public}s count=%{public}d total=%{public}d loading=%{public}s revision=%{public}d',
+        this.categoryId, this.count, this.total, String(this.loading), this.revision);
+    });
+    this.controller.select(this.categoryId, this.keyword);
+  }
+  aboutToDisappear(): void { this.alive = false; this.controller?.dispose(); }
+  private onQueryChanged(): void {
+    this.updated = '下拉刷新，发现更多好物';
+    this.scroller.scrollTo({ xOffset: 0, yOffset: 0 });
+    this.controller?.select(this.categoryId, this.keyword);
+  }
+  @Builder
+  footer() {
+    Column({ space: 10 }) {
+      if (this.loading) {
+        LoadingProgress().width(24).height(24).color('#245C48')
+        Text(this.refreshing ? '正在更新推荐…' : '正在加载商品…').fontSize(12).fontColor('#59665E')
+      } else if (this.error.length > 0) {
+        Text(this.error).fontSize(13).fontColor('#B74728')
+        Button('重新加载').onClick(() => this.controller?.retry()).backgroundColor('#245C48')
+      } else if (this.count === 0) {
+        Image($rawfile('icons/search.svg')).width(42).height(42).opacity(0.6)
+        Text('暂时没有找到这件好物').fontSize(16).fontColor('#183D32')
+        Text('换个关键词，或清空搜索试试').fontSize(13).fontColor('#59665E')
+      } else if (!this.hasMore) {
+        Text('已经到底了').id('end-of-list').fontSize(13).fontColor('#59665E')
+        Text('共 ' + this.total + ' 件好物，愿你找到喜欢的').fontSize(11).fontColor('#59665E')
+      } else {
+        Button('继续加载').id('load-more').fontSize(12).fontColor('#245C48').backgroundColor('#EAF1E8')
+          .height(34).onClick(() => this.controller?.loadMore())
+      }
+    }.width('100%').padding({ top: 24, bottom: 28 })
+  }
+  build() {
+    Column({ space: 0 }) {
+      Row() {
+        Text(this.updated).id('refresh-status-' + this.categoryId).fontSize(11).fontColor('#59665E')
+        Blank()
+        Text(this.count + ' / ' + this.total + ' 件').id('count-' + this.categoryId).fontSize(11).fontColor('#59665E')
+      }.padding({ left: 20, right: 20, top: 12, bottom: 12 }).width('100%')
+      Refresh({ refreshing: $$this.refreshing }) {
+        List({ space: 10, scroller: this.scroller }) {
+          LazyForEach(this.source, (product: Product) => {
+            ListItem() { ProductCard({ product: product, onOpen: this.onOpen }) }
+              .onAppear(() => {
+                hilog.debug(0x1000, 'CampusMallLazy', 'visible category=%{public}s id=%{public}s', this.categoryId, product.id);
+              })
+          }, (product: Product) => product.id)
+          ListItem() { this.footer() }
+        }.id('goods-list-' + this.categoryId).width('100%').height('100%').padding({ left: 16, right: 16 })
+          .cachedCount(2).scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
+          .onReachEnd(() => this.controller?.loadMore())
+      }.refreshOffset(64).onRefreshing(() => this.controller?.refresh()).layoutWeight(1)
+    }.width('100%').height('100%')
+  }
+}

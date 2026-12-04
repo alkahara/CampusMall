@@ -1,0 +1,5 @@
+Created from the previewProjectTemplate bundled with DevEco Studio 6.1.1.460.
+Adjusted project identity, Phone-only module, API 24 and modelVersion 6.1.1.
+The original Hello World page was used only for environment verification.
+The current coursework catalogue, controller, data source, product views, search and details
+were subsequently implemented in this project. See README.md and the delivered reports.

@@ -1,0 +1,2 @@
+[Info]App install path:D:\大三上\课程\软件工程\期末作业\交付\应用\CampusMall-api24-unsigned.hap msg:install bundle successfully. 
+AppMod finish

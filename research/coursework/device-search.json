@@ -1,0 +1,41 @@
+{
+  "checkedAt": "2026-12-04T20:42:53.131026+08:00",
+  "target": "127.0.0.1:5555",
+  "tests": [
+    {
+      "name": "search-and-detail-return",
+      "passed": true,
+      "detail": {
+        "search": "卫衣",
+        "count": 4
+      }
+    },
+    {
+      "name": "system-back-from-detail",
+      "passed": true,
+      "detail": {
+        "preservedSearch": true
+      }
+    },
+    {
+      "name": "search-empty",
+      "passed": true,
+      "detail": {
+        "count": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "search-clear-recovery",
+      "passed": true,
+      "detail": {
+        "count": [
+          6,
+          64
+        ]
+      }
+    }
+  ]
+}

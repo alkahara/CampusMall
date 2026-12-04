@@ -1,0 +1,11 @@
+{
+  "name": "校园好物 CampusMall",
+  "platform": "HarmonyOS NEXT",
+  "colors": {
+    "primary": "#245C48", "canvas": "#F7F8F5", "text": "#183D32",
+    "secondary": "#59665E", "price": "#B74728", "card": "#FFFFFF"
+  },
+  "typography": { "title": { "fontFamily": "HarmonyOS Sans", "fontSize": "24fp" }, "body": { "fontSize": "16fp" } },
+  "rounded": { "card": "14vp", "image": "10vp" },
+  "spacing": { "small": "8vp", "medium": "16vp", "large": "24vp" }
+}

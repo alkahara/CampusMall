@@ -1,0 +1,24 @@
+{
+  "checkedAt": "2026-12-04T20:25:07.165523+08:00",
+  "target": "127.0.0.1:5555",
+  "tests": [
+    {
+      "name": "pagination-finite-end",
+      "passed": true,
+      "detail": {
+        "counts": [
+          6,
+          6,
+          6,
+          12,
+          12,
+          12,
+          16,
+          16,
+          16
+        ],
+        "finalCount": 16
+      }
+    }
+  ]
+}

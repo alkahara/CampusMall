@@ -1,0 +1,50 @@
+TAP version 13
+# Subtest: catalogue has 64 unique, valid products, each category has 16 local images
+ok 1 - catalogue has 64 unique, valid products, each category has 16 local images
+  ---
+  duration_ms: 13.0895
+  ...
+# Subtest: all five categories paginate to a finite end without duplicate IDs
+ok 2 - all five categories paginate to a finite end without duplicate IDs
+  ---
+  duration_ms: 347.1461
+  ...
+# Subtest: refresh changes order and search is category constrained with empty recovery
+ok 3 - refresh changes order and search is category constrained with empty recovery
+  ---
+  duration_ms: 78.0375
+  ...
+# Subtest: controller serializes repeated load, refresh resets page and end is stable
+ok 4 - controller serializes repeated load, refresh resets page and end is stable
+  ---
+  duration_ms: 63.9543
+  ...
+# Subtest: old category, old search and old pagination cannot overwrite a new selection
+ok 5 - old category, old search and old pagination cannot overwrite a new selection
+  ---
+  duration_ms: 48.0774
+  ...
+# Subtest: refresh cancels an in-flight page and double-refresh does not duplicate requests
+ok 6 - refresh cancels an in-flight page and double-refresh does not duplicate requests
+  ---
+  duration_ms: 32.1515
+  ...
+# Subtest: failure can retry and a disposed controller never publishes a late result
+ok 7 - failure can retry and a disposed controller never publishes a late result
+  ---
+  duration_ms: 30.4624
+  ...
+# Subtest: lazy data source notifies exact append indices, reload and listener cleanup
+ok 8 - lazy data source notifies exact append indices, reload and listener cleanup
+  ---
+  duration_ms: 0.7409
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 952.4651

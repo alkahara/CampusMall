@@ -1,0 +1,66 @@
+{
+  "checkedAt": "2026-12-04T20:23:34.412010+08:00",
+  "target": "127.0.0.1:5555",
+  "tests": [
+    {
+      "name": "category-featured",
+      "passed": true,
+      "detail": {
+        "total": 64,
+        "visibleProductIds": [
+          "phone-0-0",
+          "clothing-0-0",
+          "style-0-0"
+        ]
+      }
+    },
+    {
+      "name": "category-phone",
+      "passed": true,
+      "detail": {
+        "total": 16,
+        "visibleProductIds": [
+          "phone-0-0",
+          "phone-1-0",
+          "phone-2-0"
+        ]
+      }
+    },
+    {
+      "name": "category-clothing",
+      "passed": true,
+      "detail": {
+        "total": 16,
+        "visibleProductIds": [
+          "clothing-0-0",
+          "clothing-1-0",
+          "clothing-2-0"
+        ]
+      }
+    },
+    {
+      "name": "category-style",
+      "passed": true,
+      "detail": {
+        "total": 16,
+        "visibleProductIds": [
+          "style-0-0",
+          "style-1-0",
+          "style-2-0"
+        ]
+      }
+    },
+    {
+      "name": "category-home",
+      "passed": true,
+      "detail": {
+        "total": 16,
+        "visibleProductIds": [
+          "home-0-0",
+          "home-1-0",
+          "home-2-0"
+        ]
+      }
+    }
+  ]
+}
