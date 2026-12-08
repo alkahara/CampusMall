@@ -71,9 +71,21 @@ export struct GoodsList {
         Text(this.keyword.length > 0 ? '搜索结果 · 共 ' + this.total + ' 件' : this.updated).id('refresh-status-' + this.categoryId).fontSize(11).fontColor('#59665E')
         Blank()
         Text(this.count + ' / ' + this.total + ' 件').id('count-' + this.categoryId).fontSize(11).fontColor('#59665E')
-      }.padding({ left: 20, right: 20, top: 12, bottom: 12 }).width('100%')
+      }.padding({ left: 20, right: 20, top: 6, bottom: 8 }).width('100%')
       Refresh({ refreshing: $$this.refreshing }) {
         List({ space: 10, scroller: this.scroller }) {
+          if (this.categoryId === 'featured' && this.keyword.length === 0) {
+            ListItem() {
+              Row({ space: 12 }) {
+                Column({ space: 6 }) {
+                  Text('校园生活精选').fontSize(11).fontColor('#DCE9B2')
+                  Text('给日常，添点喜欢').fontSize(20).fontWeight(FontWeight.Bold).fontColor(Color.White)
+                  Text('学习装备 · 宿舍好物 · 轻松穿搭').fontSize(11).fontColor('#E8F0E4')
+                }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                Image($rawfile('products/home_3.jpg')).width(68).height(76).objectFit(ImageFit.Cover).borderRadius(10)
+              }.padding(14).width('100%').backgroundColor('#245C48').borderRadius(14)
+            }
+          }
           LazyForEach(this.source, (product: Product) => {
             ListItem() { ProductCard({ product: product, onOpen: this.onOpen }) }
               .onAppear(() => {

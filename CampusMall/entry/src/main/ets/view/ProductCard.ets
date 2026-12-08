@@ -4,8 +4,8 @@ export struct ProductCard {
   @Prop product: Product;
   onOpen: (product: Product) => void = () => {};
   build() {
-    Row({ space: 14 }) {
-      Image($rawfile(this.product.image)).width(112).height(122).objectFit(ImageFit.Cover).borderRadius(10)
+    Row({ space: 12 }) {
+      Image($rawfile(this.product.image)).width(100).height(108).objectFit(ImageFit.Cover).borderRadius(10)
         .accessibilityText(this.product.name + '商品图片')
       Column({ space: 6 }) {
         Text(this.product.tag).fontSize(10).fontWeight(FontWeight.Medium).fontColor('#245C48')
@@ -20,7 +20,7 @@ export struct ProductCard {
           Blank()
           Image($rawfile('icons/arrow.svg')).width(18).height(18)
         }.width('100%').alignItems(VerticalAlign.Bottom)
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1).height(122)
+      }.alignItems(HorizontalAlign.Start).layoutWeight(1).constraintSize({ minHeight: 108 })
     }.id('product-' + this.product.id).padding(12).width('100%').backgroundColor('#FFFFFF').borderRadius(14)
       .onClick(() => this.onOpen(this.product)).accessibilityGroup(true)
       .accessibilityText(this.product.name + '，' + formatPrice(this.product.priceCents) + '元，查看详情')

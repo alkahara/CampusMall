@@ -7,6 +7,9 @@ export struct ProductDetail {
   onAdd: (product: Product, quantity: number) => void = () => {};
   @Prop initialQuantity: number = 1;
   @Prop busy: boolean = false;
+  @Prop favorite: boolean = false;
+  @Prop favoriteBusy: boolean = false;
+  onFavorite: (quantity: number) => void = () => {};
   @State quantity: number = 1;
   aboutToAppear(): void { this.quantity = this.initialQuantity; }
   build() {
@@ -56,7 +59,12 @@ export struct ProductDetail {
           Image($rawfile('icons/cart.svg')).width(24).height(24)
         }.id('detail-cart').width(46).height(46).padding(0).borderRadius(14)
           .backgroundColor('#EAF1E8').accessibilityText('打开购物车').onClick(this.onCart)
-        Button(this.busy ? '正在添加…' : '加入购物车').id('add-to-cart').layoutWeight(1).height(46)
+        Button({ type: ButtonType.Normal }) {
+          Image($rawfile(this.favorite ? 'icons/heart-filled.svg' : 'icons/heart.svg')).width(24).height(24)
+        }.width(46).height(46).padding(0).borderRadius(14).backgroundColor('#EAF1E8')
+          .enabled(!this.favoriteBusy).accessibilityText(this.favorite ? '取消收藏' : '收藏商品')
+          .onClick(() => { this.onFavorite(this.quantity); })
+        Button(this.busy ? '正在添加…'  : '加入购物车').id('add-to-cart').layoutWeight(1).height(46)
           .enabled(!this.busy).backgroundColor('#245C48').onClick(() => { this.onAdd(this.product, this.quantity); })
       }.padding({ left: 20, right: 20, top: 10, bottom: 14 }).width('100%').backgroundColor(Color.White)
     }.width('100%').height('100%').backgroundColor('#F7F8F5')

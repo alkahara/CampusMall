@@ -1,3 +1,8 @@
+import { AssistantView } from '../view/AssistantView';
+import { FavoriteRepository } from '../data/FavoriteRepository';
+import { BrowseHistoryRepository } from '../data/BrowseHistoryRepository';
+import { SavedProductsView } from '../view/SavedProductsView';
+import { SavedProduct } from '../model/SavedProduct';
 import { CheckoutView } from '../view/CheckoutView';
 import { AddressBookView } from '../view/AddressBookView';
 import { OrderRecordsView } from '../view/OrderRecordsView';
@@ -20,8 +25,15 @@ import { ProductDetail } from '../view/ProductDetail';
 struct Index {
   private paths: NavPathStack = new NavPathStack();
   private cart?: CartRepository;
+  private favorites?: FavoriteRepository;
+  private browsing?: BrowseHistoryRepository;
+  private detailRequest: number = 0;
+  @State favorite: boolean = false;
+  @State favoriteBusy: boolean = false;
+  @State savedRevision: number = 0;
   private cartRequest: number = 0;
   @State initialOrderId: string = '';
+  @State initialOrderFilter: string = 'all';
   @State checkoutItems: CartItem[] = [];
   @State selectedAddressId: number = 0;
   @State addressRevision: number = 0;
@@ -42,6 +54,8 @@ struct Index {
     try {
       await authService.initialize(this.getUIContext().getHostContext() as common.UIAbilityContext);
       this.cart = new CartRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext));
+      const store = await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext);
+      this.favorites = new FavoriteRepository(store); this.browsing = new BrowseHistoryRepository(store);
       this.user = authService.user; this.ready = true;
       await this.refreshCart();
     } catch { this.sessionError = '本地数据初始化失败，请重试'; }
@@ -78,8 +92,47 @@ struct Index {
     this.selectedAddressId = 0;
     this.paths.pushPath({ name: 'checkout' });
   }
+  private async openProduct(product: Product): Promise<void> {
+    this.searchController.stopEditing(); this.detailQuantity = 1; this.detail = product;
+    await this.readFavorite(product);
+    const userId = this.user?.id;
+    if (userId && this.browsing) {
+      try { await this.browsing.record(userId, product.id); this.savedRevision++; }
+      catch { this.getUIContext().getPromptAction().showToast({ message: '浏览记录保存失败' }); }
+    }
+  }
+  private async readFavorite(product: Product): Promise<void> {
+    const request = ++this.detailRequest;
+    this.favorite = false; this.favoriteBusy = true;
+    const userId = this.user?.id;
+    try {
+      const items = userId && this.favorites ? await this.favorites.list(userId) : [];
+      if (request === this.detailRequest) { this.favorite = items.some((item: SavedProduct) => item.product.id === product.id); }
+    } catch { this.getUIContext().getPromptAction().showToast({ message: '收藏状态读取失败，请重试' }); }
+    finally { if (request === this.detailRequest) { this.favoriteBusy = false; } }
+  }
+  private async toggleFavorite(quantity: number): Promise<void> {
+    const product = this.detail;
+    if (!product || this.favoriteBusy) { return; }
+    if (!this.user) {
+      this.pendingProduct = product; this.detailQuantity = quantity; this.detail = undefined;
+      this.paths.pushPath({ name: 'auth' }); return;
+    }
+    if (!this.favorites) { return; }
+    this.favoriteBusy = true;
+    const selected = !this.favorite;
+    try {
+      await this.favorites.set(this.user.id, product.id, selected);
+      if (this.detail?.id === product.id) { this.favorite = selected; }
+      this.savedRevision++;
+      this.getUIContext().getPromptAction().showToast({ message: selected ? '已收藏' : '已取消收藏' });
+    } catch { this.getUIContext().getPromptAction().showToast({ message: '收藏操作失败，请重试' }); }
+    finally { this.favoriteBusy = false; }
+  }
   private restoreDetail(): void {
-    if (this.pendingProduct) { this.detail = this.pendingProduct; this.pendingProduct = undefined; }
+    if (this.pendingProduct) {
+      this.detail = this.pendingProduct; this.pendingProduct = undefined; this.readFavorite(this.detail);
+    }
   }
   private async addToCart(product: Product, quantity: number): Promise<void> {
     if (this.cartBusy) { return; }
@@ -108,9 +161,8 @@ struct Index {
   navigationTitle() {
     Row({ space: 10 }) {
       Image($rawfile('icons/brand.svg')).width(34).height(34)
-      Text(this.section === 0 ? '校园好物' : (this.section === 1 ? '购物车' : '我的')).fontSize(24).fontWeight(FontWeight.Bold).fontColor('#183D32')
+      Text(this.section === 0 ? '校园好物' : (this.section === 1 ? '购物车' : (this.section === 3 ? '助手' : '我的'))).fontSize(24).fontWeight(FontWeight.Bold).fontColor('#183D32')
       Blank()
-      Text('CampusMall').fontSize(11).fontColor('#59665E')
     }.width('100%').padding({ left: 4, right: 16 })
   }
 
@@ -131,7 +183,7 @@ struct Index {
           addressRevision: this.addressRevision,
           onAddresses: () => { this.choosingAddress = true; this.paths.pushPath({ name: 'addresses' }); },
           onCreated: () => { this.refreshCart(); },
-          onOrder: (id: string) => { this.initialOrderId = id; this.paths.pop(); this.paths.pushPath({ name: 'orders' }); },
+          onOrder: (id: string) => { this.initialOrderId = id; this.initialOrderFilter = 'all'; this.paths.pop(); this.paths.pushPath({ name: 'orders' }); },
           onDone: () => { this.paths.pop(); this.section = 1; this.refreshCart(); } })
       }.title('确认订单').backgroundColor('#F7F8F5')
     } else if (name === 'addresses') {
@@ -141,7 +193,13 @@ struct Index {
           onPick: (address: Address) => { this.selectedAddressId = address.id; this.paths.pop(); } })
       }.title(this.choosingAddress ? '选择收货地址' : '收货地址').backgroundColor('#F7F8F5')
     } else if (name === 'orders') {
-      NavDestination() { OrderRecordsView({ userId: this.user?.id || 0, initialOrderId: this.initialOrderId }) }.title('我的订单').backgroundColor('#F7F8F5')
+      NavDestination() { OrderRecordsView({ userId: this.user?.id || 0, initialOrderId: this.initialOrderId, initialFilter: this.initialOrderFilter }) }.title('我的订单').backgroundColor('#F7F8F5')
+    } else if (name === 'favorites' || name === 'history') {
+      NavDestination() {
+        SavedProductsView({ userId: this.user?.id || 0, history: name === 'history', revision: this.savedRevision,
+          onOpen: (product: Product) => { this.openProduct(product); },
+          onBrowse: () => { this.paths.pop(); this.section = 0; } })
+      }.title(name === 'history' ? '最近浏览' : '我的收藏').backgroundColor('#F7F8F5')
     } else if (name === 'auth') {
       NavDestination() {
         AuthView({ onSuccess: (user: User) => {
@@ -156,37 +214,95 @@ struct Index {
     Button('登录 / 注册').id('open-login').height(46).backgroundColor('#245C48')
       .enabled(this.ready).onClick(() => { this.paths.pushPath({ name: 'auth' }); })
   }
+  private openOrders(filter: string): void {
+    this.initialOrderId = ''; this.initialOrderFilter = filter;
+    this.paths.pushPath({ name: 'orders' });
+  }
+  @Builder
+  orderShortcut(label: string, filter: string, icon: string) {
+    Column({ space: 10 }) {
+      Image($rawfile('icons/' + icon + '.svg')).width(27).height(27)
+      Text(label).fontSize(13).fontColor('#183D32')
+    }.layoutWeight(1).padding({ top: 18, bottom: 18 }).accessibilityText(label + '订单')
+      .onClick(() => { this.openOrders(filter); })
+  }
   @Builder
   accountPanel() {
-    Column({ space: 20 }) {
-      Text(this.user ? this.user.nickname : '你好，校园新朋友').id('profile-name')
-        .fontSize(25).fontWeight(FontWeight.Bold).fontColor('#183D32')
-      Text(this.user ? '账号：' + this.user.account : '登录后开启你的校园购物之旅')
-        .fontSize(14).fontColor('#59665E')
+    Column({ space: 18 }) {
+      Row({ space: 16 }) {
+        Image($rawfile('icons/profile.svg')).width(60).height(60).padding(15)
+          .backgroundColor(Color.White).borderRadius(30)
+        Column({ space: 7 }) {
+          Text(this.user ? this.user.nickname : '你好，校园新朋友').id('profile-name')
+            .fontSize(24).fontWeight(FontWeight.Bold).fontColor('#183D32').maxLines(2)
+          Text(this.user ? '账号：' + this.user.account : '登录后开启你的校园购物之旅')
+            .fontSize(13).fontColor('#59665E')
+          if (this.user) { Text('校园好物，随心挑选').fontSize(12).fontColor('#245C48') }
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      }.padding(20).width('100%').backgroundColor('#EAF1E8').borderRadius(18)
       if (!this.ready && this.sessionError.length === 0) { Text('正在读取本地数据…').fontColor('#59665E') }
       if (this.sessionError.length > 0) {
         Text(this.sessionError).fontColor('#B74728')
         Button('重试').onClick(() => { this.ready ? this.logout() : this.loadSession(); })
       }
       if (this.user) {
-        Text('本地演示账号 · 数据保存在当前设备').fontSize(13).fontColor('#59665E')
-        Button('我的订单').width('100%').backgroundColor('#EAF1E8').fontColor('#245C48')
-          .onClick(() => { this.initialOrderId = ''; this.paths.pushPath({ name: 'orders' }); })
-        Button('收货地址').width('100%').backgroundColor('#EAF1E8').fontColor('#245C48')
-          .onClick(() => { this.choosingAddress = false; this.paths.pushPath({ name: 'addresses' }); })
+        Column() {
+          Row() {
+            Text('我的订单').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#183D32')
+            Blank()
+            Text('查看全部').fontSize(12).fontColor('#59665E')
+            Image($rawfile('icons/arrow.svg')).width(16).height(16)
+          }.padding(16).width('100%').onClick(() => { this.openOrders('all'); })
+          Divider().color('#F0F2ED')
+          Row() {
+            this.orderShortcut('待支付', 'pending', 'pending')
+            this.orderShortcut('已支付', 'paid', 'paid')
+            this.orderShortcut('已取消', 'cancelled', 'cancelled')
+          }.width('100%')
+        }.width('100%').backgroundColor(Color.White).borderRadius(16)
+        Column() {
+          Row({ space: 12 }) {
+            Image($rawfile('icons/heart.svg')).width(23).height(23)
+            Text('我的收藏').fontSize(15).fontColor('#183D32').layoutWeight(1)
+            Image($rawfile('icons/arrow.svg')).width(17).height(17)
+          }.padding(18).width('100%').onClick(() => { this.paths.pushPath({ name: 'favorites' }); })
+          Divider().color('#F0F2ED')
+          Row({ space: 12 }) {
+            Image($rawfile('icons/pending.svg')).width(23).height(23)
+            Text('最近浏览').fontSize(15).fontColor('#183D32').layoutWeight(1)
+            Image($rawfile('icons/arrow.svg')).width(17).height(17)
+          }.padding(18).width('100%').onClick(() => { this.paths.pushPath({ name: 'history' }); })
+        }.width('100%').backgroundColor(Color.White).borderRadius(16)
+        Column() {
+          Row({ space: 12 }) {
+            Image($rawfile('icons/address.svg')).width(23).height(23)
+            Text('收货地址').fontSize(15).fontColor('#183D32').layoutWeight(1)
+            Image($rawfile('icons/arrow.svg')).width(17).height(17)
+          }.padding(18).width('100%').onClick(() => {
+            this.choosingAddress = false; this.paths.pushPath({ name: 'addresses' });
+          })
+          Divider().color('#F0F2ED')
+          Row({ space: 12 }) {
+            Image($rawfile('icons/cart.svg')).width(23).height(23)
+            Text('我的购物车').fontSize(15).fontColor('#183D32').layoutWeight(1)
+            Text(cartQuantity(this.cartItems) + ' 件').fontSize(12).fontColor('#59665E')
+            Image($rawfile('icons/arrow.svg')).width(17).height(17)
+          }.padding(18).width('100%').onClick(() => { this.section = 1; this.refreshCart(); })
+        }.width('100%').backgroundColor(Color.White).borderRadius(16)
         Button(this.signingOut ? '正在退出…' : '退出登录').id('logout').enabled(!this.signingOut)
-          .fontColor('#245C48').backgroundColor('#EAF1E8').onClick(() => {
+          .width('100%').height(44).fontSize(14).fontColor('#59665E').backgroundColor(Color.White).onClick(() => {
             AlertDialog.show({ title: '退出登录', message: '退出后可以继续浏览商品，账号仍保留在本机。',
               primaryButton: { value: '取消', action: () => {} },
               secondaryButton: { value: '退出', action: () => { this.logout(); } } });
           })
       } else { this.loginButton() }
-    }.width('100%').padding(28).backgroundColor(Color.White).borderRadius(16)
+      Text('本地演示 · 数据保存在当前设备').fontSize(11).fontColor('#59665E').padding({ top: 4, bottom: 12 })
+    }.width('100%')
   }
   @Builder
   bottomItem(label: string, index: number) {
     Column({ space: 5 }) {
-      Image($rawfile(index === 0 ? 'icons/browse.svg' : (index === 1 ? 'icons/cart.svg' : 'icons/profile.svg')))
+      Image($rawfile(index === 0 ? 'icons/browse.svg' : (index === 1 ? 'icons/cart.svg' : (index === 3 ? 'icons/assistant.svg' : 'icons/profile.svg'))))
         .width(24).height(24).opacity(this.section === index ? 1 : 0.55)
       Text(index === 1 && cartQuantity(this.cartItems) > 0 ? label + '（' + cartQuantity(this.cartItems) + '）' : label).fontColor(this.section === index ? '#245C48' : '#59665E').fontSize(12).fontWeight(this.section === index ? FontWeight.Bold : FontWeight.Normal)
     }.id('main-tab-' + index).accessibilityText(label).layoutWeight(1).height(62).justifyContent(FlexAlign.Center)
@@ -197,32 +313,19 @@ struct Index {
       Navigation(this.paths) {
         Column({ space: 0 }) {
           Column({ space: 0 }) {
-          Text('为你的校园日常，挑点喜欢的。').width('100%').fontSize(12).fontColor('#59665E')
-            .padding({ left: 20, right: 20, top: 4, bottom: 14 })
           Search({ value: this.keyword, placeholder: '搜索手机、卫衣、宿舍好物', controller: this.searchController })
-            .id('product-search').height(44).margin({ left: 16, right: 16, bottom: 16 })
+            .id('product-search').height(42).margin({ left: 16, right: 16, top: 6, bottom: 6 })
             .backgroundColor('#FFFFFF').borderRadius(12).fontColor('#183D32').placeholderColor('#59665E')
             .onChange((value: string) => {
               this.keyword = value; clearTimeout(this.searchTimer);
               this.searchTimer = setTimeout(() => { this.query = value.trim(); }, 250);
             })
             .onSubmit(() => { clearTimeout(this.searchTimer); this.query = this.keyword.trim(); this.searchController.stopEditing(); })
-          if (this.query.length === 0) {
-            Row() {
-              Column({ space: 7 }) {
-                Text('把日常，过成喜欢的样子').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-                Text('学习装备与宿舍灵感，都在这里').fontSize(11).fontColor('#E8F0E4')
-                Text('校园生活精选').fontSize(10).fontColor('#183D32').backgroundColor('#DCE9B2')
-                  .padding({ left: 8, right: 8, top: 4, bottom: 4 }).borderRadius(5)
-              }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-              Image($rawfile('products/home_3.jpg')).width(82).height(98).objectFit(ImageFit.Cover).borderRadius(10)
-            }.height(124).padding(16).margin({ left: 16, right: 16, bottom: 12 }).backgroundColor('#245C48').borderRadius(14)
-          }
           Tabs({ barPosition: BarPosition.Start, index: $$this.selected }) {
             ForEach(CATEGORIES, (category: Category, index: number) => {
               TabContent() {
                 GoodsList({ categoryId: category.id, keyword: '', onOpen: (product: Product) => {
-                  this.searchController.stopEditing(); this.detailQuantity = 1; this.detail = product;
+                  this.openProduct(product);
                 } })
               }.tabBar(this.tab(category, index))
             }, (category: Category) => category.id)
@@ -231,7 +334,7 @@ struct Index {
             .visibility(this.query.length === 0 ? Visibility.Visible : Visibility.None)
           if (this.query.length > 0) {
             GoodsList({ categoryId: 'featured', keyword: this.query, onOpen: (product: Product) => {
-              this.searchController.stopEditing(); this.detailQuantity = 1; this.detail = product;
+              this.openProduct(product);
             } }).layoutWeight(1)
           }
           }.width('100%').layoutWeight(1).visibility(this.section === 0 ? Visibility.Visible : Visibility.None)
@@ -242,7 +345,7 @@ struct Index {
                 onSelect: (id: string, selected: boolean) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.select(userId, selected, id); }); },
                 onSelectAll: (selected: boolean) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.select(userId, selected); }); },
                 onRemove: (id: string) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.remove(userId, id); }); },
-                onOpen: (product: Product) => { this.detailQuantity = 1; this.detail = product; },
+                onOpen: (product: Product) => { this.openProduct(product); },
                 onCheckout: () => { this.checkout(); },
                 onBrowse: () => { this.section = 0; }, onRetry: () => { this.refreshCart(); } }).layoutWeight(1)
             } else {
@@ -256,13 +359,19 @@ struct Index {
           if (this.section === 2) {
             Scroll() { Column() { this.accountPanel() }.padding(20).width('100%') }.align(Alignment.Top).layoutWeight(1).width('100%')
           }
-          Row() { this.bottomItem('逛逛', 0); this.bottomItem('购物车', 1); this.bottomItem('我的', 2) }
+          Column() {
+            AssistantView({ userId: this.user?.id || 0, onOpen: (product: Product) => { this.openProduct(product); },
+              onOrders: () => { if (this.user) { this.openOrders('all'); } else { this.paths.pushPath({name:'auth'}); } } })
+          }.width('100%').layoutWeight(1).visibility(this.section === 3 ? Visibility.Visible : Visibility.None)
+          Row() { this.bottomItem('逛逛', 0); this.bottomItem('购物车', 1); this.bottomItem('助手', 3); this.bottomItem('我的', 2) }
             .width('100%').backgroundColor(Color.White)
         }.width('100%').height('100%')
       }.navDestination(this.destination).title(this.navigationTitle).titleMode(NavigationTitleMode.Mini).hideBackButton(true)
         .mode(NavigationMode.Stack).backgroundColor('#F7F8F5')
       if (this.detail !== undefined) {
         ProductDetail({ product: this.detail, initialQuantity: this.detailQuantity, busy: this.cartBusy,
+          favorite: this.favorite, favoriteBusy: this.favoriteBusy,
+          onFavorite: (quantity: number) => { this.toggleFavorite(quantity); },
           onClose: () => { this.detail = undefined; },
           onCart: () => { this.detail = undefined; this.section = 1; this.refreshCart(); },
           onAdd: (product: Product, quantity: number) => { this.addToCart(product, quantity); } })

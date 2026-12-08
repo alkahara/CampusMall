@@ -36,6 +36,18 @@ export async function openDatabase(context: common.UIAbilityContext): Promise<re
       store.commit();
     } catch (error) { store.rollBack(); throw error as Error; }
   }
-  if (store.version !== 3) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
+  if (store.version === 3) {
+    store.beginTransaction();
+    try {
+      await store.executeSql(`CREATE TABLE IF NOT EXISTS favorites (
+        user_id INTEGER NOT NULL, product_id TEXT NOT NULL, saved_at INTEGER NOT NULL,
+        PRIMARY KEY(user_id, product_id))`);
+      await store.executeSql(`CREATE TABLE IF NOT EXISTS browse_history (
+        user_id INTEGER NOT NULL, product_id TEXT NOT NULL, viewed_at INTEGER NOT NULL,
+        PRIMARY KEY(user_id, product_id))`);
+      store.version = 4; store.commit();
+    } catch (error) { store.rollBack(); throw error as Error; }
+  }
+  if (store.version !== 4) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
   return store;
 }

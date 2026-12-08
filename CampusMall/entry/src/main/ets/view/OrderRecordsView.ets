@@ -1,3 +1,4 @@
+import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { openDatabase } from '../data/AppDatabase';
 import { OrderRepository } from '../data/OrderRepository';
@@ -8,6 +9,7 @@ import { formatPrice } from '../model/Product';
 export struct OrderRecordsView {
   userId: number = 0;
   initialOrderId: string = '';
+  initialFilter: string = 'all';
   private repository?: OrderRepository;
   @State orders: Order[] = [];
   @State selected?: Order = undefined;
@@ -16,12 +18,17 @@ export struct OrderRecordsView {
   @State loading: boolean = true;
   @State busy: boolean = false;
   @State error: string = '';
-  aboutToAppear(): void { this.load(); }
+  @State serviceReason: string = '';
+  @State serviceNotes: string = '{}';
+  private serviceStore?: preferences.Preferences;
+  aboutToAppear(): void { this.filter = this.initialFilter; this.load(); }
   private async load(): Promise<void> {
     this.loading = true; this.error = '';
     try {
       this.repository = new OrderRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext));
       this.orders = await this.repository.list(this.userId);
+      this.serviceStore = await preferences.getPreferences(this.getUIContext().getHostContext() as common.UIAbilityContext, 'campusmall_after_sales');
+      this.serviceNotes = await this.serviceStore.get('user_' + this.userId, '{}') as string;
       if (this.selected) { this.selected = this.orders.find((o: Order) => o.id === this.selected?.id); }
       else if (this.initialOrderId) { this.selected = this.orders.find((o: Order) => o.id === this.initialOrderId); }
     } catch { this.error = '订单读取失败，请重试'; }
@@ -35,6 +42,23 @@ export struct OrderRecordsView {
       this.orders = this.orders.map((o: Order) => o.id === updated.id ? updated : o);
       this.selected = updated; this.paying = false;
     } catch (error) { this.error = (error as Error).message || '操作失败，请重试'; }
+    finally { this.busy = false; }
+  }
+  private serviceNote(id: string): string {
+    const notes = JSON.parse(this.serviceNotes) as Record<string, string>;
+    return notes[id] || '';
+  }
+  private async submitService(): Promise<void> {
+    if (this.busy || !this.selected || this.selected.status !== 'paid' || !this.serviceStore || this.serviceReason.trim().length < 5) { return; }
+    this.busy = true; this.error = '';
+    try {
+      const notes = JSON.parse(this.serviceNotes) as Record<string, string>;
+      if (notes[this.selected.id]) { return; }
+      notes[this.selected.id] = this.serviceReason.trim();
+      const saved = JSON.stringify(notes);
+      await this.serviceStore.put('user_' + this.userId, saved); await this.serviceStore.flush();
+      this.serviceNotes = saved; this.serviceReason = '';
+    } catch { this.error = '售后申请保存失败，请重试'; }
     finally { this.busy = false; }
   }
   private cancel(): void {
@@ -95,6 +119,18 @@ export struct OrderRecordsView {
                 Button('取消订单').width('100%').backgroundColor('#EAF1E8').fontColor('#245C48').enabled(!this.busy)
                   .onClick(() => { this.cancel(); })
               }
+              if (this.selected.status === 'paid') {
+                Text('模拟售后申请').fontSize(18).fontWeight(FontWeight.Bold).fontColor('#183D32')
+                Text('仅保存在本机，状态为待处理；不会提交商家或产生退款。').fontSize(12).fontColor('#59665E')
+                if (this.serviceNote(this.selected.id)) {
+                  Text('待处理 · ' + this.serviceNote(this.selected.id)).fontColor('#245C48').fontSize(14)
+                } else {
+                  TextArea({text:this.serviceReason,placeholder:'请描述问题（5—200字）'}).maxLength(200).height(100)
+                    .enabled(!this.busy).onChange((v:string)=>{this.serviceReason=v;})
+                  Button('提交模拟售后申请').enabled(!this.busy && this.serviceReason.trim().length >= 5)
+                    .backgroundColor('#245C48').onClick(()=>{this.submitService();})
+                }
+              }
               Button('返回订单列表').width('100%').backgroundColor('#EAF1E8').fontColor('#245C48').enabled(!this.busy)
                 .onClick(() => { this.selected = undefined; this.error = ''; })
             }
@@ -120,7 +156,7 @@ export struct OrderRecordsView {
                   .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).fontSize(14).fontColor('#183D32').width('100%')
                 Text('¥ ' + formatPrice(order.totalCents)).fontSize(19).fontColor('#B74728').width('100%')
                 Button('查看订单').backgroundColor('#EAF1E8').fontColor('#245C48')
-                  .onClick(() => { this.selected = order; this.paying = false; this.error = ''; })
+                  .onClick(() => { this.selected = order; this.serviceReason = ''; this.paying = false; this.error = ''; })
               }.padding(16).width('100%').backgroundColor(Color.White).borderRadius(14)
             }
           }, (order: Order) => order.id + ':' + order.status)
