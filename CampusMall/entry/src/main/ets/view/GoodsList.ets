@@ -29,7 +29,9 @@ export struct GoodsList {
       this.count = snapshot.items.length; this.total = snapshot.total; this.loading = snapshot.loading;
       this.refreshing = snapshot.refreshing; this.hasMore = snapshot.hasMore;
       this.revision = snapshot.revision; this.error = snapshot.error;
-      if (!snapshot.loading && snapshot.revision > 0) { this.updated = '已刷新 · 推荐第 ' + (snapshot.revision + 1) + ' 轮'; }
+      if (snapshot.refreshing) { this.updated = '正在更新好物…'; }
+      else if (!snapshot.loading && !snapshot.error && snapshot.revision > 0) { this.updated = '好物已更新，继续挑选吧'; }
+      else if (snapshot.error) { this.updated = '更新未完成，请重试'; }
       hilog.info(0x1000, 'CampusMall', 'state category=%{public}s count=%{public}d total=%{public}d loading=%{public}s revision=%{public}d',
         this.categoryId, this.count, this.total, String(this.loading), this.revision);
     });
@@ -53,7 +55,7 @@ export struct GoodsList {
       } else if (this.count === 0) {
         Image($rawfile('icons/search.svg')).width(42).height(42).opacity(0.6)
         Text('暂时没有找到这件好物').fontSize(16).fontColor('#183D32')
-        Text('换个关键词，或清空搜索试试').fontSize(13).fontColor('#59665E')
+        Text(this.keyword.length > 0 ? '试试常用名称，或清空搜索看看全部好物' : '暂时没有商品，请稍后重试').fontSize(13).fontColor('#59665E')
       } else if (!this.hasMore) {
         Text('已经到底了').id('end-of-list').fontSize(13).fontColor('#59665E')
         Text('共 ' + this.total + ' 件好物，愿你找到喜欢的').fontSize(11).fontColor('#59665E')
@@ -66,7 +68,7 @@ export struct GoodsList {
   build() {
     Column({ space: 0 }) {
       Row() {
-        Text(this.updated).id('refresh-status-' + this.categoryId).fontSize(11).fontColor('#59665E')
+        Text(this.keyword.length > 0 ? '搜索结果 · 共 ' + this.total + ' 件' : this.updated).id('refresh-status-' + this.categoryId).fontSize(11).fontColor('#59665E')
         Blank()
         Text(this.count + ' / ' + this.total + ' 件').id('count-' + this.categoryId).fontSize(11).fontColor('#59665E')
       }.padding({ left: 20, right: 20, top: 12, bottom: 12 }).width('100%')

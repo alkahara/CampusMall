@@ -6,6 +6,7 @@ export class CatalogController {
   private category: string = 'featured';
   private keyword: string = '';
   private generation: number = 0;
+  private replaceOnFetch: boolean = false;
   private state: CatalogSnapshot = {
     items: [], total: 0, loading: false, refreshing: false,
     hasMore: true, revision: 0, error: ''
@@ -31,7 +32,8 @@ export class CatalogController {
   }
   private async reset(refreshing: boolean): Promise<void> {
     const request = ++this.generation;
-    this.state.items = []; this.state.total = 0; this.state.hasMore = true;
+    this.replaceOnFetch = refreshing;
+    if (!refreshing) { this.state.items = []; this.state.total = 0; this.state.hasMore = true; }
     this.state.loading = true; this.state.refreshing = refreshing; this.state.error = '';
     this.emit();
     await this.fetch(request, 0);
@@ -44,15 +46,17 @@ export class CatalogController {
   async retry(): Promise<void> {
     if (this.state.loading) { return; }
     this.state.error = ''; this.state.loading = true; this.emit();
-    await this.fetch(this.generation, this.state.items.length);
+    await this.fetch(this.generation, this.replaceOnFetch ? 0 : this.state.items.length);
   }
   private async fetch(request: number, offset: number): Promise<void> {
     try {
       const page = await this.repository.query(this.category, this.keyword, offset, this.state.revision);
       // 选择新分类、搜索或刷新后丢弃旧请求，避免数据串页。
       if (request !== this.generation) { return; }
-      const known = this.state.items.map((item: Product) => item.id);
-      this.state.items = this.state.items.concat(page.items.filter((item: Product) => !known.includes(item.id)));
+      const retained: Product[] = this.replaceOnFetch ? [] : this.state.items;
+      const known = retained.map((item: Product) => item.id);
+      this.state.items = retained.concat(page.items.filter((item: Product) => !known.includes(item.id)));
+      this.replaceOnFetch = false;
       this.state.total = page.total; this.state.hasMore = page.hasMore;
     } catch {
       if (request !== this.generation) { return; }

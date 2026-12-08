@@ -3,6 +3,12 @@ import { Product, formatPrice } from '../model/Product';
 export struct ProductDetail {
   @Prop product: Product;
   onClose: () => void = () => {};
+  onCart: () => void = () => {};
+  onAdd: (product: Product, quantity: number) => void = () => {};
+  @Prop initialQuantity: number = 1;
+  @Prop busy: boolean = false;
+  @State quantity: number = 1;
+  aboutToAppear(): void { this.quantity = this.initialQuantity; }
   build() {
     Column() {
       Row({ space: 12 }) {
@@ -26,12 +32,33 @@ export struct ProductDetail {
           Column({ space: 10 }) {
             Text('商品信息').fontSize(17).fontWeight(FontWeight.Medium).fontColor('#183D32')
             Text(this.product.specification).fontSize(14).lineHeight(24).fontColor('#59665E')
-            Text('展示说明：商品、规格和价格均为课程演示数据，图片为示意图。本应用提供浏览与筛选，不提供真实购买服务。')
+            Text('展示说明：商品、规格和价格均为课程演示数据，图片为示意图。本应用支持本地下单与模拟支付，不会产生真实交易。')
               .fontSize(12).lineHeight(20).fontColor('#59665E')
           }.alignItems(HorizontalAlign.Start).width('100%')
+          Row({ space: 12 }) {
+            Text('购买数量').fontSize(15).fontColor('#183D32')
+            Blank()
+            Button({ type: ButtonType.Normal }) {
+              Image($rawfile('icons/minus.svg')).width(18).height(18)
+            }.width(36).height(34).padding(0).borderRadius(10).accessibilityText('减少数量').enabled(!this.busy && this.quantity > 1)
+              .backgroundColor('#EAF1E8').fontColor('#245C48').onClick(() => { this.quantity--; })
+            Text(String(this.quantity)).width(30).textAlign(TextAlign.Center)
+            Button({ type: ButtonType.Normal }) {
+              Image($rawfile('icons/plus.svg')).width(18).height(18)
+            }.width(36).height(34).padding(0).borderRadius(10).accessibilityText('增加数量').enabled(!this.busy && this.quantity < 99)
+              .backgroundColor('#EAF1E8').fontColor('#245C48').onClick(() => { this.quantity++; })
+          }.width('100%')
           Button('继续逛逛').id('detail-continue').width('100%').height(48).backgroundColor('#245C48').onClick(this.onClose)
         }.width('100%').padding({ left: 20, right: 20, bottom: 28 })
       }.layoutWeight(1).scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
+      Row({ space: 12 }) {
+        Button({ type: ButtonType.Normal }) {
+          Image($rawfile('icons/cart.svg')).width(24).height(24)
+        }.id('detail-cart').width(46).height(46).padding(0).borderRadius(14)
+          .backgroundColor('#EAF1E8').accessibilityText('打开购物车').onClick(this.onCart)
+        Button(this.busy ? '正在添加…' : '加入购物车').id('add-to-cart').layoutWeight(1).height(46)
+          .enabled(!this.busy).backgroundColor('#245C48').onClick(() => { this.onAdd(this.product, this.quantity); })
+      }.padding({ left: 20, right: 20, top: 10, bottom: 14 }).width('100%').backgroundColor(Color.White)
     }.width('100%').height('100%').backgroundColor('#F7F8F5')
   }
 }
