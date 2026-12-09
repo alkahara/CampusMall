@@ -17,7 +17,6 @@ export struct AssistantView {
   private scroller: Scroller = new Scroller();
   private settings?: preferences.Preferences;
   @State endpoint: string = 'http://127.0.0.1:8787';
-  @State editing: boolean = false;
   @State messages: ChatMessage[] = [];
   @State input: string = '';
   @State busy: boolean = false;
@@ -30,12 +29,7 @@ export struct AssistantView {
     try {
       this.settings = await preferences.getPreferences(this.getUIContext().getHostContext() as common.UIAbilityContext, 'campusmall_assistant');
       this.endpoint = await this.settings.get('endpoint', this.endpoint) as string;
-    } catch { this.error = '服务地址读取失败，可以手动设置'; }
-  }
-  private async saveSettings(): Promise<void> {
-    if (!/^https?:\/\/[^\s]+$/.test(this.endpoint.trim())) { this.error = '请输入有效的服务地址'; return; }
-    try { this.endpoint = this.endpoint.trim(); await this.settings?.put('endpoint', this.endpoint); await this.settings?.flush(); this.editing = false; this.error = ''; }
-    catch { this.error = '地址保存失败，请重试'; }
+    } catch { this.error = '助手配置读取失败，请重启应用后重试'; }
   }
   private async send(text: string): Promise<void> {
     if (this.busy || !text.trim()) { return; }
@@ -59,31 +53,51 @@ export struct AssistantView {
     } catch (error) { if (generation !== this.generation) { return; } this.error = (error as Error).message || '连接失败，请检查助手服务是否启动'; this.input = text; this.messages = next.slice(0,-1); }
     finally { if (generation === this.generation) { this.busy = false; } }
   }
+  @Builder
+  suggestion(label: string, prompt: string) {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 12 }) {
+        Text(label).fontSize(15).fontColor('#183D32').layoutWeight(1).textAlign(TextAlign.Start)
+        Image($rawfile('icons/arrow.svg')).width(16).height(16)
+      }.width('100%')
+    }.width('100%').padding({ left: 16, right: 16, top: 16, bottom: 16 })
+      .backgroundColor(Color.White).border({ width: 1, color: '#E6EAE3' }).borderRadius(14)
+      .enabled(!this.busy).onClick(() => { this.send(prompt); })
+  }
   build() {
-    Column({ space: 10 }) {
-      Row() {
-        Text('DeepSeek · 校园购物助手').fontSize(14).fontColor('#245C48').layoutWeight(1)
-        Button('连接设置').fontSize(11).enabled(!this.busy).onClick(() => { this.editing = !this.editing; })
-        Button('清空').fontSize(11).enabled(!this.busy).onClick(() => { this.messages = []; this.reply = undefined; this.products = []; this.error = ''; })
-      }.padding({ left: 16, right: 16 }).width('100%')
-      if (this.editing) {
-        TextInput({text:this.endpoint,placeholder:'助手后端地址'}).onChange((v:string)=>{this.endpoint=v;})
-        Button('保存服务地址').onClick(()=>{this.saveSettings();})
+    Column() {
+      if (this.messages.length > 0) {
+        Row() {
+          Blank()
+          Button('清空对话', { type: ButtonType.Normal }).fontSize(12).fontColor('#59665E')
+            .backgroundColor(Color.Transparent).height(40).borderRadius(8).enabled(!this.busy)
+            .onClick(() => { this.messages = []; this.reply = undefined; this.products = []; this.error = ''; })
+        }.padding({ left: 16, right: 8 }).width('100%')
       }
       Scroll(this.scroller) {
         Column({ space: 14 }) {
           if (this.messages.length === 0) {
-            Text('预算有限，也能挑到喜欢的').fontSize(23).fontWeight(FontWeight.Bold).fontColor('#183D32')
-            Text('可以帮你挑商品、查订单、了解模拟售后流程。').fontSize(14).fontColor('#59665E')
-            Button('200元以内有什么宿舍好物？').enabled(!this.busy).onClick(()=>{this.send('推荐单件200元以内的宿舍好物');})
-            Button('200元配一套书桌用品').enabled(!this.busy).onClick(()=>{this.send('总预算200元，配一套书桌用品');})
-            Button('订单与售后帮助').enabled(!this.busy).onClick(()=>{this.send('我想查看订单，并了解如何申请售后');})
+            Column({ space: 12 }) {
+              Image($rawfile('icons/assistant.svg')).width(32).height(32)
+                .padding(12).size({ width: 56, height: 56 }).backgroundColor('#EAF1E8').borderRadius(18)
+              Text('今天想淘点什么？').fontSize(26).fontWeight(FontWeight.Bold).fontColor('#183D32')
+              Text('告诉我预算和用途，\n帮你挑选合适的校园好物。').fontSize(15).lineHeight(24).fontColor('#59665E')
+            }.alignItems(HorizontalAlign.Start).width('100%').padding({ top: 24, bottom: 24 })
+            Column({ space: 10 }) {
+              Text('试着这样问').fontSize(12).fontColor('#59665E').margin({ bottom: 2 })
+              this.suggestion('200 元以内，有什么宿舍好物？', '推荐单件200元以内的宿舍好物')
+              this.suggestion('200 元，怎么配齐书桌用品？', '总预算200元，配一套书桌用品')
+              this.suggestion('查订单、了解售后流程', '我想查看订单，并了解如何申请售后')
+            }.width('100%').alignItems(HorizontalAlign.Start)
           }
           ForEach(this.messages, (message: ChatMessage) => {
-            Text((message.role === 'user' ? '我：' : '助手：') + message.content).fontSize(15).lineHeight(24)
-              .fontColor('#183D32').padding(14).width('100%').backgroundColor(message.role === 'user' ? '#EAF1E8' : Color.White).borderRadius(12)
+            Column({ space: 6 }) {
+              Text(message.role === 'user' ? '我' : '购物助手').fontSize(11).fontColor('#59665E')
+              Text(message.content).fontSize(15).lineHeight(24).fontColor('#183D32').width('100%')
+            }.alignItems(HorizontalAlign.Start).padding(16).width('100%')
+              .backgroundColor(message.role === 'user' ? '#EAF1E8' : Color.White).borderRadius(14)
           }, (message: ChatMessage, index: number) => String(index))
-          if (this.busy) { Text('正在思考…').fontColor('#59665E') }
+          if (this.busy) { Text('正在帮你找好物…').fontSize(13).fontColor('#59665E') }
           ForEach(this.products, (product: Product) => { ProductCard({product:product,onOpen:this.onOpen}) }, (product: Product)=>product.id)
           if (this.products.length > 0) {
             Text('推荐商品各1件，合计 ¥ ' + formatPrice(this.products.reduce((sum:number,p:Product)=>sum+p.priceCents,0)))
@@ -94,14 +108,22 @@ export struct AssistantView {
           }
           if (this.reply?.showOrders) { Button('查看我的订单 / 售后').backgroundColor('#245C48').onClick(this.onOrders) }
           if (this.error) { Text(this.error).fontColor('#B74728').fontSize(13) }
-        }.padding(16).width('100%').alignItems(HorizontalAlign.Start)
+        }.padding({ left: 20, right: 20, bottom: 20 }).width('100%').alignItems(HorizontalAlign.Start)
       }.align(Alignment.Top).width('100%').layoutWeight(1)
-      Text('联网后发送对话及订单号、状态、金额摘要，不发送收货地址。AI建议仅供参考。').fontSize(10).fontColor('#59665E').padding({left:16,right:16})
-      Row({ space: 8 }) {
-        TextInput({text:this.input,placeholder:'说说预算或遇到的问题'}).maxLength(1000).layoutWeight(1).enabled(!this.busy)
-          .onChange((v:string)=>{this.input=v;}).onSubmit(()=>{this.send(this.input);})
-        Button('发送').backgroundColor('#245C48').enabled(!this.busy&&this.input.trim().length>0).onClick(()=>{this.send(this.input);})
-      }.padding({left:16,right:16,bottom:10}).width('100%')
+      Column({ space: 10 }) {
+        Text('AI 建议仅供参考').fontSize(11).fontColor('#59665E')
+        Row({ space: 8 }) {
+          TextInput({ text: this.input, placeholder: '说说预算、用途，或订单问题…' })
+            .maxLength(1000).layoutWeight(1).enabled(!this.busy).fontSize(14).height(44)
+            .backgroundColor(Color.Transparent).padding({ left: 8, right: 0 })
+            .onChange((v: string) => { this.input = v; }).onSubmit(() => { this.send(this.input); })
+          Button(this.busy ? '思考中' : '发送', { type: ButtonType.Normal })
+            .fontSize(14).fontWeight(FontWeight.Medium).height(40).borderRadius(12)
+            .backgroundColor('#245C48').enabled(!this.busy && this.input.trim().length > 0)
+            .onClick(() => { this.send(this.input); })
+        }.padding(6).width('100%').backgroundColor(Color.White)
+          .border({ width: 1, color: '#E6EAE3' }).borderRadius(18)
+      }.padding({ left: 16, right: 16, top: 8, bottom: 12 }).width('100%')
     }.width('100%').height('100%').backgroundColor('#F7F8F5')
   }
 }

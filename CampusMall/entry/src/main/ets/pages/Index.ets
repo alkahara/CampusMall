@@ -161,7 +161,7 @@ struct Index {
   navigationTitle() {
     Row({ space: 10 }) {
       Image($rawfile('icons/brand.svg')).width(34).height(34)
-      Text(this.section === 0 ? '校园好物' : (this.section === 1 ? '购物车' : (this.section === 3 ? '助手' : '我的'))).fontSize(24).fontWeight(FontWeight.Bold).fontColor('#183D32')
+      Text(this.section === 0 ? '校园好物' : (this.section === 1 ? '购物车' : (this.section === 3 ? '校园购物助手' : '我的'))).fontSize(24).fontWeight(FontWeight.Bold).fontColor('#183D32')
       Blank()
     }.width('100%').padding({ left: 4, right: 16 })
   }
@@ -302,9 +302,17 @@ struct Index {
   @Builder
   bottomItem(label: string, index: number) {
     Column({ space: 5 }) {
-      Image($rawfile(index === 0 ? 'icons/browse.svg' : (index === 1 ? 'icons/cart.svg' : (index === 3 ? 'icons/assistant.svg' : 'icons/profile.svg'))))
-        .width(24).height(24).opacity(this.section === index ? 1 : 0.55)
-      Text(index === 1 && cartQuantity(this.cartItems) > 0 ? label + '（' + cartQuantity(this.cartItems) + '）' : label).fontColor(this.section === index ? '#245C48' : '#59665E').fontSize(12).fontWeight(this.section === index ? FontWeight.Bold : FontWeight.Normal)
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Image($rawfile(index === 0 ? 'icons/browse.svg' : (index === 1 ? 'icons/cart.svg' : (index === 3 ? 'icons/assistant.svg' : 'icons/profile.svg'))))
+          .width(24).height(24).opacity(this.section === index ? 1 : 0.55)
+        if (index === 1 && cartQuantity(this.cartItems) > 0) {
+          Text(cartQuantity(this.cartItems) > 99 ? '99+' : String(cartQuantity(this.cartItems)))
+            .fontSize(9).fontColor(Color.White).backgroundColor('#245C48')
+            .padding({ left: 4, right: 4 }).constraintSize({ minWidth: 14 }).height(14)
+            .textAlign(TextAlign.Center).borderRadius(7).translate({ x: 8, y: -4 })
+        }
+      }.width(24).height(24)
+      Text(label).fontColor(this.section === index ? '#245C48' : '#59665E').fontSize(12).fontWeight(this.section === index ? FontWeight.Bold : FontWeight.Normal)
     }.id('main-tab-' + index).accessibilityText(label).layoutWeight(1).height(62).justifyContent(FlexAlign.Center)
       .onClick(() => { this.section = index; this.searchController.stopEditing(); if (index === 1) { this.refreshCart(); } })
   }
