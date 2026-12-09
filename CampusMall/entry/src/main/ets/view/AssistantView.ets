@@ -1,3 +1,4 @@
+import { BudgetRepository, monthKey } from '../data/BudgetRepository';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { askAssistant } from '../service/AssistantService';
@@ -39,11 +40,18 @@ export struct AssistantView {
     this.messages = next;
     try {
       let orders: OrderSummary[] = [];
+      let remainingBudget: number = -1;
       if (this.userId > 0) {
         const list = await new OrderRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext)).list(this.userId);
+        const budgetRepo = new BudgetRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext));
+        const now = new Date();
+        const budget = await budgetRepo.amount(this.userId, monthKey(now));
+        if (budget > 0) {
+          remainingBudget = Math.max(0, budget - await budgetRepo.spend(this.userId, new Date(now.getFullYear(), now.getMonth(), 1).getTime(), new Date(now.getFullYear(), now.getMonth()+1, 1).getTime()));
+        }
         orders = list.slice(0,20).map((o: Order): OrderSummary => ({ id: o.id, status: o.status, totalCents: o.totalCents }));
       }
-      const result = await askAssistant(this.endpoint, next.slice(-12), orders);
+      const result = await askAssistant(this.endpoint, next.slice(-12), orders, remainingBudget);
       if (generation !== this.generation) { return; }
       this.reply = result;
       this.products = result.productIds.map((id: string) => PRODUCTS.find((p: Product) => p.id === id))

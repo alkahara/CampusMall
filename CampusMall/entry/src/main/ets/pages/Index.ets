@@ -1,3 +1,4 @@
+import { ThinkLaterView } from '../view/ThinkLaterView';
 import { BudgetCard } from '../view/BudgetCard';
 import { BudgetView } from '../view/BudgetView';
 import { AssistantView } from '../view/AssistantView';
@@ -220,6 +221,8 @@ struct Index {
           onChanged: () => { this.addressRevision++; },
           onPick: (address: Address) => { this.selectedAddressId = address.id; this.paths.pop(); } })
       }.title(this.choosingAddress ? '选择收货地址' : '收货地址').backgroundColor('#FAF7F2')
+    } else if (name === 'think-later') {
+      NavDestination() { ThinkLaterView({ userId: this.user?.id || 0, onOpen: (product: Product) => { this.openProduct(product); } }) }.title('先想想').backgroundColor('#FAF7F2')
     } else if (name === 'budget') {
       NavDestination() { BudgetView({ userId: this.user?.id || 0 }) }.title('我的预算').backgroundColor('#FAF7F2').onDisAppear(() => { this.budgetRevision++; })
     } else if (name === 'orders' || name === 'payment') {
@@ -276,7 +279,7 @@ struct Index {
         Button('重试').onClick(() => { this.ready ? this.logout() : this.loadSession(); })
       }
       if (this.user) {
-        BudgetCard({ revision: this.budgetRevision, userId: this.user.id, onOpen: () => { this.paths.pushPath({ name: 'budget' }); } })
+        BudgetCard({ onThink: () => { this.paths.pushPath({ name: 'think-later' }); }, revision: this.budgetRevision, userId: this.user.id, onOpen: () => { this.paths.pushPath({ name: 'budget' }); } })
         Column() {
           Row() {
             Text('我的订单').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
@@ -379,7 +382,7 @@ struct Index {
           }.width('100%').layoutWeight(1).visibility(this.section === 0 ? Visibility.Visible : Visibility.None)
           if (this.section === 1) {
             if (this.user) {
-              CartView({ items: this.cartItems, busy: this.cartBusy, error: this.cartError,
+              CartView({ userId: this.user?.id || 0, items: this.cartItems, busy: this.cartBusy, error: this.cartError,
                 onQuantity: (id: string, quantity: number) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.quantity(userId, id, quantity); }); },
                 onSelect: (id: string, selected: boolean) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.select(userId, selected, id); }); },
                 onSelectAll: (selected: boolean) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.select(userId, selected); }); },

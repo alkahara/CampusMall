@@ -22,18 +22,22 @@ http.createServer(async (req, res) => {
       .map(m => ({role:m.role,content:m.content.slice(0,2000)}));
     if (!messages.length) { send(res,400,{error:'请输入问题'}); return; }
     const orders=(Array.isArray(body.orders)?body.orders:[]).slice(0,20).map(o=>({id:String(o.id),status:String(o.status),totalCents:Number(o.totalCents)}));
+    const monthlyRemaining=Number.isSafeInteger(body.remainingBudgetCents)&&body.remainingBudgetCents>=0?body.remainingBudgetCents:null;
+    const budgetContext=monthlyRemaining===null?'用户未设置月预算，不要编造剩余额度。':'本月剩余购物预算为'+monthlyRemaining+'分。推荐商品各1件的总价不能超过此金额；不够购买时不推荐商品，建议加入先想想清单或延后购买。不要催促消费。';
     const upstream=await fetch('https://api.deepseek.com/chat/completions', {
       method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},
-      body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'system',content:'当前账号订单摘要（不含地址）：'+JSON.stringify(orders)},...messages],thinking:{type:'disabled'},response_format:{type:'json_object'},max_tokens:1600}),signal:AbortSignal.timeout(60000)
+      body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'system',content:budgetContext},{role:'system',content:'当前账号订单摘要（不含地址）：'+JSON.stringify(orders)},...messages],thinking:{type:'disabled'},response_format:{type:'json_object'},max_tokens:1600}),signal:AbortSignal.timeout(60000)
     });
     if (!upstream.ok) { send(res,502,{error:upstream.status===401?'DeepSeek 密钥无效，请检查后端配置':upstream.status===402?'DeepSeek 余额不足':`DeepSeek 请求失败（${upstream.status}），请稍后重试`}); return; }
     const data=await upstream.json(); const answer=JSON.parse(data.choices?.[0]?.message?.content || '{}');
     const budget=Number.isSafeInteger(answer.budgetCents)&&answer.budgetCents>=0?answer.budgetCents:null;
-    let remaining=budget; const ids=[];
+    let remaining=budget; let monthlyLeft=monthlyRemaining; const ids=[];
     for (const id of (Array.isArray(answer.productIds)?answer.productIds:[])) {
       const product=catalog.find(p=>p.id===id);
       if (!product||ids.includes(id)||ids.length>=6) continue;
       if (budget!==null && product.priceCents>(answer.budgetMode==='total'?remaining:budget)) continue;
+      if (monthlyLeft!==null && product.priceCents>monthlyLeft) continue;
+      if (monthlyLeft!==null) monthlyLeft-=product.priceCents;
       ids.push(id); if(budget!==null&&answer.budgetMode==='total') remaining-=product.priceCents;
     }
     send(res,200,{reply:typeof answer.reply==='string'?answer.reply:'请换一种说法试试。',productIds:ids,

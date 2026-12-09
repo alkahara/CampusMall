@@ -1,3 +1,5 @@
+import { ThinkLaterButton } from './ThinkLaterView';
+import { PurchaseBudget } from './PurchaseBudget';
 import { ReviewsView } from './ReviewsView';
 import { Product, formatPrice } from '../model/Product';
 @Component
@@ -54,6 +56,12 @@ export struct ProductDetail {
             }.width(36).height(34).padding(0).borderRadius(10).accessibilityText('增加数量').enabled(!this.busy && this.quantity < 99)
               .backgroundColor('#F9EBED').fontColor('#C8102E').onClick(() => { this.quantity++; })
           }.width('100%')
+          Column({ space: 16 }) {
+            Text('预算提醒').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#2B1A17').width('100%')
+            PurchaseBudget({ embedded: true, userId: this.userId, amount: this.product.priceCents * this.quantity })
+            Divider().color('#F3ECE7')
+            ThinkLaterButton({ userId: this.userId, productId: this.product.id })
+          }.padding(16).width('100%').backgroundColor('#EEF3F8').borderRadius(16)
           ReviewsView({ productId: this.product.id, userId: this.userId })
           Button('继续逛逛').id('detail-continue').width('100%').height(48).backgroundColor('#C8102E').onClick(this.onClose)
         }.width('100%').padding({ left: 20, right: 20, bottom: 28 })

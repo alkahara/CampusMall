@@ -1,0 +1,92 @@
+import { common } from '@kit.AbilityKit';
+import { preferences } from '@kit.ArkData';
+import { PRODUCTS } from '../data/Catalog';
+import { Product, formatPrice } from '../model/Product';
+import { PurchaseBudget } from './PurchaseBudget';
+interface Consideration { id: string; savedAt: number; decideAt: number; }
+@Component
+export struct ThinkLaterButton {
+  userId: number = 0;
+  productId: string = '';
+  private async save(days: number): Promise<void> {
+    try {
+      const store = await preferences.getPreferences(this.getUIContext().getHostContext() as common.UIAbilityContext, 'campusmall_think_later');
+      const key = 'user_' + this.userId;
+      const entries = JSON.parse(await store.get(key, '[]') as string) as Consideration[];
+      if (!entries.some((entry: Consideration) => entry.id === this.productId)) {
+        entries.push({ id: this.productId, savedAt: Date.now(), decideAt: Date.now() + days * 86400000 });
+        await store.put(key, JSON.stringify(entries)); await store.flush();
+      }
+      this.getUIContext().getPromptAction().showToast({ message: '已放入“先想想”，可在我的页面查看' });
+    } catch { this.getUIContext().getPromptAction().showToast({ message: '保存失败，请重试' }); }
+  }
+  build() {
+    Button({ type: ButtonType.Normal }) {
+      Row() {
+        Column({ space: 4 }) {
+          Text('还没想好？').fontSize(14).fontColor('#2B1A17')
+          Text('放一放，晚点再决定').fontSize(12).fontColor('#6B5E59')
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        Text('先想想').fontSize(14).fontWeight(FontWeight.Medium).fontColor('#C8102E')
+        Image($rawfile('icons/arrow.svg')).width(16).height(16).margin({ left: 6 })
+      }.width('100%')
+    }.width('100%').height(48).padding(0).borderRadius(8).backgroundColor(Color.Transparent)
+      .onClick(() => {
+        if (this.userId <= 0) { this.getUIContext().getPromptAction().showToast({ message: '请先登录后使用“先想想”' }); return; }
+        AlertDialog.show({ title: '给自己一点考虑时间', message: '加入清单，不会下单。到期后在清单内提醒你重新考虑。',
+          primaryButton: { value: '明天再看', action: () => { this.save(1); } },
+          secondaryButton: { value: '3天后再看', action: () => { this.save(3); } } });
+      })
+  }
+}
+@Component
+export struct ThinkLaterView {
+  userId: number = 0;
+  onOpen: (product: Product) => void = () => {};
+  @State entries: Consideration[] = [];
+  @State error: string = '';
+  @State busy: boolean = false;
+  private store?: preferences.Preferences;
+  aboutToAppear(): void { this.load(); }
+  private async load(): Promise<void> {
+    try {
+      this.store = await preferences.getPreferences(this.getUIContext().getHostContext() as common.UIAbilityContext, 'campusmall_think_later');
+      this.entries = JSON.parse(await this.store.get('user_' + this.userId, '[]') as string) as Consideration[];
+    } catch { this.error = '清单读取失败'; }
+  }
+  private async update(entries: Consideration[]): Promise<void> {
+    if (this.busy || !this.store) { return; }
+    this.busy = true;
+    try { await this.store.put('user_' + this.userId, JSON.stringify(entries)); await this.store.flush(); this.entries = entries; this.error = ''; }
+    catch { this.error = '保存失败，请重试'; }
+    finally { this.busy = false; }
+  }
+  build() {
+    Scroll() {
+      Column({ space: 16 }) {
+        Text('喜欢，也可以晚点决定').fontSize(23).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
+        Text('考虑期仅在本应用内提示，不影响你随时购买。').fontSize(13).fontColor('#6B5E59')
+        if (this.entries.length === 0) { Text('清单还是空的，可以在商品详情点击“先想想”。').fontColor('#6B5E59') }
+        if (this.error) { Text(this.error).fontColor('#C8102E'); Button('重试').onClick(() => { this.load(); }) }
+        ForEach(this.entries, (entry: Consideration) => {
+          ForEach(PRODUCTS.filter((product: Product) => product.id === entry.id), (product: Product) => {
+            Column({ space: 12 }) {
+              Text(product.name).fontSize(17).fontColor('#2B1A17')
+              Text('¥' + formatPrice(product.priceCents)).fontSize(20).fontColor('#C8102E')
+              Text(Date.now() >= entry.decideAt ? '考虑时间到了，现在还需要它吗？' : '再给自己一点时间：' + new Date(entry.decideAt).toLocaleDateString() + '再看')
+                .fontSize(13).fontColor('#6B5E59')
+              PurchaseBudget({ userId: this.userId, amount: product.priceCents })
+              Button('查看商品 / 去购买').width('100%').backgroundColor('#C8102E').onClick(() => { this.onOpen(product); })
+              Row({ space: 8 }) {
+                Button('继续考虑3天').layoutWeight(1).fontSize(12).backgroundColor('#F9EBED').fontColor('#C8102E').enabled(!this.busy)
+                  .onClick(() => { this.update(this.entries.map((item: Consideration): Consideration => ({ id: item.id, savedAt: item.savedAt, decideAt: item.id === entry.id ? Date.now()+3*86400000 : item.decideAt }))); })
+                Button('不需要了').layoutWeight(1).fontSize(12).backgroundColor('#F9EBED').fontColor('#6B5E59').enabled(!this.busy)
+                  .onClick(() => { this.update(this.entries.filter((item: Consideration) => item.id !== entry.id)); })
+              }.width('100%')
+            }.alignItems(HorizontalAlign.Start).padding(16).width('100%').backgroundColor(Color.White).borderRadius(16)
+          }, (product: Product) => product.id)
+        }, (entry: Consideration) => entry.id + ':' + entry.decideAt)
+      }.padding(20).width('100%').alignItems(HorizontalAlign.Start)
+    }.width('100%').height('100%').backgroundColor('#FAF7F2')
+  }
+}
