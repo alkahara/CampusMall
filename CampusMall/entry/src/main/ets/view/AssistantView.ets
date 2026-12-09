@@ -57,11 +57,11 @@ export struct AssistantView {
   suggestion(label: string, prompt: string) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 12 }) {
-        Text(label).fontSize(15).fontColor('#183D32').layoutWeight(1).textAlign(TextAlign.Start)
+        Text(label).fontSize(15).fontColor('#2B1A17').layoutWeight(1).textAlign(TextAlign.Start)
         Image($rawfile('icons/arrow.svg')).width(16).height(16)
       }.width('100%')
     }.width('100%').padding({ left: 16, right: 16, top: 16, bottom: 16 })
-      .backgroundColor(Color.White).border({ width: 1, color: '#E6EAE3' }).borderRadius(14)
+      .backgroundColor(Color.White).border({ width: 1, color: '#E8DFD9' }).borderRadius(14)
       .enabled(!this.busy).onClick(() => { this.send(prompt); })
   }
   build() {
@@ -69,7 +69,7 @@ export struct AssistantView {
       if (this.messages.length > 0) {
         Row() {
           Blank()
-          Button('清空对话', { type: ButtonType.Normal }).fontSize(12).fontColor('#59665E')
+          Button('清空对话', { type: ButtonType.Normal }).fontSize(12).fontColor('#6B5E59')
             .backgroundColor(Color.Transparent).height(40).borderRadius(8).enabled(!this.busy)
             .onClick(() => { this.messages = []; this.reply = undefined; this.products = []; this.error = ''; })
         }.padding({ left: 16, right: 8 }).width('100%')
@@ -79,12 +79,12 @@ export struct AssistantView {
           if (this.messages.length === 0) {
             Column({ space: 12 }) {
               Image($rawfile('icons/assistant.svg')).width(32).height(32)
-                .padding(12).size({ width: 56, height: 56 }).backgroundColor('#EAF1E8').borderRadius(18)
-              Text('今天想淘点什么？').fontSize(26).fontWeight(FontWeight.Bold).fontColor('#183D32')
-              Text('告诉我预算和用途，\n帮你挑选合适的校园好物。').fontSize(15).lineHeight(24).fontColor('#59665E')
+                .padding(12).size({ width: 56, height: 56 }).backgroundColor('#F9EBED').borderRadius(18)
+              Text('今天想淘点什么？').fontSize(26).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
+              Text('告诉我预算和用途，\n帮你挑选合适的校园好物。').fontSize(15).lineHeight(24).fontColor('#6B5E59')
             }.alignItems(HorizontalAlign.Start).width('100%').padding({ top: 24, bottom: 24 })
             Column({ space: 10 }) {
-              Text('试着这样问').fontSize(12).fontColor('#59665E').margin({ bottom: 2 })
+              Text('试着这样问').fontSize(12).fontColor('#6B5E59').margin({ bottom: 2 })
               this.suggestion('200 元以内，有什么宿舍好物？', '推荐单件200元以内的宿舍好物')
               this.suggestion('200 元，怎么配齐书桌用品？', '总预算200元，配一套书桌用品')
               this.suggestion('查订单、了解售后流程', '我想查看订单，并了解如何申请售后')
@@ -92,26 +92,26 @@ export struct AssistantView {
           }
           ForEach(this.messages, (message: ChatMessage) => {
             Column({ space: 6 }) {
-              Text(message.role === 'user' ? '我' : '购物助手').fontSize(11).fontColor('#59665E')
-              Text(message.content).fontSize(15).lineHeight(24).fontColor('#183D32').width('100%')
+              Text(message.role === 'user' ? '我' : '购物助手').fontSize(11).fontColor('#6B5E59')
+              Text(message.content).fontSize(15).lineHeight(24).fontColor('#2B1A17').width('100%')
             }.alignItems(HorizontalAlign.Start).padding(16).width('100%')
-              .backgroundColor(message.role === 'user' ? '#EAF1E8' : Color.White).borderRadius(14)
+              .backgroundColor(message.role === 'user' ? '#F9EBED' : Color.White).borderRadius(14)
           }, (message: ChatMessage, index: number) => String(index))
-          if (this.busy) { Text('正在帮你找好物…').fontSize(13).fontColor('#59665E') }
+          if (this.busy) { Text('正在帮你找好物…').fontSize(13).fontColor('#6B5E59') }
           ForEach(this.products, (product: Product) => { ProductCard({product:product,onOpen:this.onOpen}) }, (product: Product)=>product.id)
           if (this.products.length > 0) {
             Text('推荐商品各1件，合计 ¥ ' + formatPrice(this.products.reduce((sum:number,p:Product)=>sum+p.priceCents,0)))
-              .fontSize(14).fontColor('#B74728')
+              .fontSize(14).fontColor('#C8102E')
             if (this.reply && this.reply.budgetCents >= 0) {
-              Text((this.reply.budgetMode === 'total' ? '整套预算 ¥ ' : '单件预算 ¥ ') + formatPrice(this.reply.budgetCents)).fontSize(12).fontColor('#59665E')
+              Text((this.reply.budgetMode === 'total' ? '整套预算 ¥ ' : '单件预算 ¥ ') + formatPrice(this.reply.budgetCents)).fontSize(12).fontColor('#6B5E59')
             }
           }
-          if (this.reply?.showOrders) { Button('查看我的订单 / 售后').backgroundColor('#245C48').onClick(this.onOrders) }
-          if (this.error) { Text(this.error).fontColor('#B74728').fontSize(13) }
+          if (this.reply?.showOrders) { Button('查看我的订单 / 售后').backgroundColor('#C8102E').onClick(this.onOrders) }
+          if (this.error) { Text(this.error).fontColor('#C8102E').fontSize(13) }
         }.padding({ left: 20, right: 20, bottom: 20 }).width('100%').alignItems(HorizontalAlign.Start)
       }.align(Alignment.Top).width('100%').layoutWeight(1)
       Column({ space: 10 }) {
-        Text('AI 建议仅供参考').fontSize(11).fontColor('#59665E')
+        Text('AI 建议仅供参考').fontSize(11).fontColor('#6B5E59')
         Row({ space: 8 }) {
           TextInput({ text: this.input, placeholder: '说说预算、用途，或订单问题…' })
             .maxLength(1000).layoutWeight(1).enabled(!this.busy).fontSize(14).height(44)
@@ -119,11 +119,11 @@ export struct AssistantView {
             .onChange((v: string) => { this.input = v; }).onSubmit(() => { this.send(this.input); })
           Button(this.busy ? '思考中' : '发送', { type: ButtonType.Normal })
             .fontSize(14).fontWeight(FontWeight.Medium).height(40).borderRadius(12)
-            .backgroundColor('#245C48').enabled(!this.busy && this.input.trim().length > 0)
+            .backgroundColor('#C8102E').enabled(!this.busy && this.input.trim().length > 0)
             .onClick(() => { this.send(this.input); })
         }.padding(6).width('100%').backgroundColor(Color.White)
-          .border({ width: 1, color: '#E6EAE3' }).borderRadius(18)
+          .border({ width: 1, color: '#E8DFD9' }).borderRadius(18)
       }.padding({ left: 16, right: 16, top: 8, bottom: 12 }).width('100%')
-    }.width('100%').height('100%').backgroundColor('#F7F8F5')
+    }.width('100%').height('100%').backgroundColor('#FAF7F2')
   }
 }

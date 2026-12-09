@@ -48,6 +48,21 @@ export async function openDatabase(context: common.UIAbilityContext): Promise<re
       store.version = 4; store.commit();
     } catch (error) { store.rollBack(); throw error as Error; }
   }
-  if (store.version !== 4) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
+  if (store.version === 4) {
+    await store.executeSql(`CREATE TABLE IF NOT EXISTS reviews (
+      user_id INTEGER NOT NULL, product_id TEXT NOT NULL,
+      rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5), content TEXT NOT NULL,
+      created_at INTEGER NOT NULL, PRIMARY KEY(user_id, product_id))`);
+    store.version = 5;
+  }
+  if (store.version === 5) {
+    store.beginTransaction();
+    try {
+      await store.executeSql('ALTER TABLE orders ADD COLUMN paid_at INTEGER NOT NULL DEFAULT 0');
+      await store.executeSql('CREATE TABLE IF NOT EXISTS budgets (user_id INTEGER NOT NULL, month TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(user_id, month))');
+      store.version = 6; store.commit();
+    } catch (error) { store.rollBack(); throw error as Error; }
+  }
+  if (store.version !== 6) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
   return store;
 }

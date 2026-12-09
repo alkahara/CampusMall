@@ -47,20 +47,20 @@ export struct GoodsList {
   footer() {
     Column({ space: 10 }) {
       if (this.loading) {
-        LoadingProgress().width(24).height(24).color('#245C48')
-        Text(this.refreshing ? '正在更新推荐…' : '正在加载商品…').fontSize(12).fontColor('#59665E')
+        LoadingProgress().width(24).height(24).color('#C8102E')
+        Text(this.refreshing ? '正在更新推荐…' : '正在加载商品…').fontSize(12).fontColor('#6B5E59')
       } else if (this.error.length > 0) {
-        Text(this.error).fontSize(13).fontColor('#B74728')
-        Button('重新加载').onClick(() => this.controller?.retry()).backgroundColor('#245C48')
+        Text(this.error).fontSize(13).fontColor('#C8102E')
+        Button('重新加载').onClick(() => this.controller?.retry()).backgroundColor('#C8102E')
       } else if (this.count === 0) {
         Image($rawfile('icons/search.svg')).width(42).height(42).opacity(0.6)
-        Text('暂时没有找到这件好物').fontSize(16).fontColor('#183D32')
-        Text(this.keyword.length > 0 ? '试试常用名称，或清空搜索看看全部好物' : '暂时没有商品，请稍后重试').fontSize(13).fontColor('#59665E')
+        Text('暂时没有找到这件好物').fontSize(16).fontColor('#2B1A17')
+        Text(this.keyword.length > 0 ? '试试常用名称，或清空搜索看看全部好物' : '暂时没有商品，请稍后重试').fontSize(13).fontColor('#6B5E59')
       } else if (!this.hasMore) {
-        Text('已经到底了').id('end-of-list').fontSize(13).fontColor('#59665E')
-        Text('共 ' + this.total + ' 件好物，愿你找到喜欢的').fontSize(11).fontColor('#59665E')
+        Text('已经到底了').id('end-of-list').fontSize(13).fontColor('#6B5E59')
+        Text('共 ' + this.total + ' 件好物，愿你找到喜欢的').fontSize(11).fontColor('#6B5E59')
       } else {
-        Button('继续加载').id('load-more').fontSize(12).fontColor('#245C48').backgroundColor('#EAF1E8')
+        Button('继续加载').id('load-more').fontSize(12).fontColor('#C8102E').backgroundColor('#F9EBED')
           .height(34).onClick(() => this.controller?.loadMore())
       }
     }.width('100%').padding({ top: 24, bottom: 28 })
@@ -68,9 +68,9 @@ export struct GoodsList {
   build() {
     Column({ space: 0 }) {
       Row() {
-        Text(this.keyword.length > 0 ? '搜索结果 · 共 ' + this.total + ' 件' : this.updated).id('refresh-status-' + this.categoryId).fontSize(11).fontColor('#59665E')
+        Text(this.keyword.length > 0 ? '搜索结果 · 共 ' + this.total + ' 件' : this.updated).id('refresh-status-' + this.categoryId).fontSize(11).fontColor('#6B5E59')
         Blank()
-        Text(this.count + ' / ' + this.total + ' 件').id('count-' + this.categoryId).fontSize(11).fontColor('#59665E')
+        Text(this.count + ' / ' + this.total + ' 件').id('count-' + this.categoryId).fontSize(11).fontColor('#6B5E59')
       }.padding({ left: 20, right: 20, top: 6, bottom: 8 }).width('100%')
       Refresh({ refreshing: $$this.refreshing }) {
         List({ space: 10, scroller: this.scroller }) {
@@ -78,12 +78,12 @@ export struct GoodsList {
             ListItem() {
               Row({ space: 12 }) {
                 Column({ space: 6 }) {
-                  Text('校园生活精选').fontSize(11).fontColor('#DCE9B2')
+                  Text('校园生活精选').fontSize(11).fontColor('#F3D8CD')
                   Text('给日常，添点喜欢').fontSize(20).fontWeight(FontWeight.Bold).fontColor(Color.White)
-                  Text('学习装备 · 宿舍好物 · 轻松穿搭').fontSize(11).fontColor('#E8F0E4')
+                  Text('学习装备 · 宿舍好物 · 轻松穿搭').fontSize(11).fontColor('#F8EDE5')
                 }.alignItems(HorizontalAlign.Start).layoutWeight(1)
                 Image($rawfile('products/home_3.jpg')).width(68).height(76).objectFit(ImageFit.Cover).borderRadius(10)
-              }.padding(14).width('100%').backgroundColor('#245C48').borderRadius(14)
+              }.padding(14).width('100%').backgroundColor('#C8102E').borderRadius(14)
             }
           }
           LazyForEach(this.source, (product: Product) => {

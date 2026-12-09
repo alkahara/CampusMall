@@ -3,6 +3,7 @@ import { Product, formatPrice } from '../model/Product';
 
 @Component
 export struct CartView {
+  @State managing: boolean = false;
   @Prop items: CartItem[] = [];
   @Prop busy: boolean = false;
   @Prop error: string = '';
@@ -10,6 +11,7 @@ export struct CartView {
   onSelect: (id: string, selected: boolean) => void = () => {};
   onSelectAll: (selected: boolean) => void = () => {};
   onRemove: (id: string) => void = () => {};
+  onRemoveSelected: (ids: string[]) => void = () => {};
   onOpen: (product: Product) => void = () => {};
   onBrowse: () => void = () => {};
   onRetry: () => void = () => {};
@@ -19,40 +21,42 @@ export struct CartView {
     Column({ space: 0 }) {
       if (this.error.length > 0) {
         Row({ space: 8 }) {
-          Text(this.error).fontSize(12).fontColor('#B74728').layoutWeight(1)
+          Text(this.error).fontSize(12).fontColor('#C8102E').layoutWeight(1)
           Button('重试').fontSize(12).enabled(!this.busy).onClick(this.onRetry)
         }.padding(12).width('100%')
       }
       if (this.items.length === 0) {
         Column({ space: 18 }) {
-          Text(this.busy ? '正在读取购物车…' : '购物车还是空的').fontSize(23).fontColor('#183D32')
-          Text('发现喜欢的商品后，可以在详情页加入购物车').fontSize(14).fontColor('#59665E')
-          Button('去逛逛').backgroundColor('#245C48').onClick(this.onBrowse)
+          Text(this.busy ? '正在读取购物车…' : '购物车还是空的').fontSize(23).fontColor('#2B1A17')
+          Text('发现喜欢的商品后，可以在详情页加入购物车').fontSize(14).fontColor('#6B5E59')
+          Button('去逛逛').backgroundColor('#C8102E').onClick(this.onBrowse)
         }.padding(24).width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
       } else {
         Row() {
-          Text('共 ' + cartQuantity(this.items) + ' 件商品').fontSize(13).fontColor('#59665E')
+          Text('共 ' + cartQuantity(this.items) + ' 件商品').fontSize(13).fontColor('#6B5E59')
           Blank()
-          Text(this.busy ? '正在保存…' : '已保存到本机').fontSize(12).fontColor('#59665E')
+          Button(this.managing ? '完成' : '管理', { type: ButtonType.Normal }).id('cart-manage')
+            .fontSize(14).fontColor('#C8102E').backgroundColor(Color.Transparent).height(40)
+            .enabled(!this.busy).onClick(() => { this.managing = !this.managing; })
         }.width('100%').padding(16)
         List({ space: 12 }) {
           ForEach(this.items, (item: CartItem) => {
             ListItem() {
               Column({ space: 12 }) {
                 Row({ space: 10 }) {
-                  Checkbox().select(item.selected).selectedColor('#245C48').enabled(!this.busy)
+                  Checkbox().select(item.selected).selectedColor('#C8102E').enabled(!this.busy)
                     .onChange((selected: boolean) => { if (selected !== item.selected) { this.onSelect(item.product.id, selected); } })
                   Image($rawfile(item.product.image)).width(76).height(88).objectFit(ImageFit.Cover).borderRadius(10)
                     .onClick(() => { this.onOpen(item.product); })
                   Column({ space: 8 }) {
                     Text(item.product.name).fontSize(15).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-                      .fontColor('#183D32').onClick(() => { this.onOpen(item.product); })
-                    Text('¥ ' + formatPrice(item.product.priceCents)).fontSize(18).fontColor('#B74728').fontWeight(FontWeight.Bold)
-                    Text('小计 ¥ ' + formatPrice(item.product.priceCents * item.quantity)).fontSize(12).fontColor('#59665E')
+                      .fontColor('#2B1A17').onClick(() => { this.onOpen(item.product); })
+                    Text('¥ ' + formatPrice(item.product.priceCents)).fontSize(18).fontColor('#C8102E').fontWeight(FontWeight.Bold)
+                    Text('小计 ¥ ' + formatPrice(item.product.priceCents * item.quantity)).fontSize(12).fontColor('#6B5E59')
                   }.layoutWeight(1).alignItems(HorizontalAlign.Start)
                 }.width('100%')
                 Row({ space: 10 }) {
-                  Button('删除').fontSize(12).fontColor('#59665E').backgroundColor(Color.Transparent).enabled(!this.busy)
+                  Button('删除').fontSize(12).fontColor('#6B5E59').backgroundColor(Color.Transparent).enabled(!this.busy)
                     .onClick(() => {
                       AlertDialog.show({ title: '移除商品', message: '确定从购物车移除此商品？',
                         primaryButton: { value: '取消', action: () => {} },
@@ -61,12 +65,12 @@ export struct CartView {
                   Blank()
                   Button({ type: ButtonType.Normal }) {
                     Image($rawfile('icons/minus.svg')).width(18).height(18)
-                  }.width(36).height(34).padding(0).borderRadius(10).backgroundColor('#EAF1E8').accessibilityText('减少数量')
+                  }.width(36).height(34).padding(0).borderRadius(10).backgroundColor('#F9EBED').accessibilityText('减少数量')
                     .enabled(!this.busy && item.quantity > 1).onClick(() => { this.onQuantity(item.product.id, item.quantity - 1); })
-                  Text(String(item.quantity)).width(28).textAlign(TextAlign.Center).fontColor('#183D32')
+                  Text(String(item.quantity)).width(28).textAlign(TextAlign.Center).fontColor('#2B1A17')
                   Button({ type: ButtonType.Normal }) {
                     Image($rawfile('icons/plus.svg')).width(18).height(18)
-                  }.width(36).height(34).padding(0).borderRadius(10).backgroundColor('#EAF1E8').accessibilityText('增加数量')
+                  }.width(36).height(34).padding(0).borderRadius(10).backgroundColor('#F9EBED').accessibilityText('增加数量')
                     .enabled(!this.busy && item.quantity < 99).onClick(() => { this.onQuantity(item.product.id, item.quantity + 1); })
                 }.width('100%')
               }.padding(14).backgroundColor(Color.White).borderRadius(14)
@@ -74,20 +78,33 @@ export struct CartView {
           }, (item: CartItem) => item.product.id + ':' + item.quantity + ':' + item.selected)
         }.width('100%').padding({ left: 16, right: 16 }).layoutWeight(1)
         Row({ space: 8 }) {
-          Checkbox().select(this.items.every((item: CartItem) => item.selected)).selectedColor('#245C48').enabled(!this.busy)
+          Checkbox().select(this.items.every((item: CartItem) => item.selected)).selectedColor('#C8102E').enabled(!this.busy)
             .onChange((selected: boolean) => {
               if (selected !== this.items.every((item: CartItem) => item.selected)) { this.onSelectAll(selected); }
             })
-          Text('全选').fontSize(13).fontColor('#183D32')
+          Text('全选').fontSize(13).fontColor('#2B1A17')
           Blank()
           Column({ space: 3 }) {
-            Text('合计 ¥ ' + formatPrice(cartTotal(this.items))).fontSize(17).fontWeight(FontWeight.Bold).fontColor('#B74728')
-            Text('已选 ' + cartQuantity(this.items, true) + ' 件').fontSize(12).fontColor('#59665E')
+            if (!this.managing) {
+              Text('合计 ¥ ' + formatPrice(cartTotal(this.items))).fontSize(17).fontWeight(FontWeight.Bold).fontColor('#C8102E')
+            }
+            Text('已选 ' + cartQuantity(this.items, true) + ' 件').fontSize(12).fontColor('#6B5E59')
           }.alignItems(HorizontalAlign.End)
         }.padding(16).width('100%').backgroundColor(Color.White)
-        Button('去结算（' + cartQuantity(this.items, true) + '）').id('checkout').width('90%').height(46)
-          .backgroundColor('#245C48').enabled(!this.busy && !this.error && cartQuantity(this.items, true) > 0)
-          .onClick(this.onCheckout).margin({ top: 8, bottom: 12 })
+        if (this.managing) {
+          Button('删除所选（' + cartQuantity(this.items, true) + '）').id('cart-delete-selected').width('90%').height(46)
+            .backgroundColor('#C8102E').enabled(!this.busy && !this.error && cartQuantity(this.items, true) > 0)
+            .onClick(() => {
+              const ids = this.items.filter((item: CartItem) => item.selected).map((item: CartItem) => item.product.id);
+              AlertDialog.show({ title: '删除所选商品', message: '确定从购物车删除所选的 ' + ids.length + ' 种商品？',
+                primaryButton: { value: '取消', action: () => {} },
+                secondaryButton: { value: '删除', action: () => { this.onRemoveSelected(ids); } } });
+            }).margin({ top: 8, bottom: 12 })
+        } else {
+          Button('去结算（' + cartQuantity(this.items, true) + '）').id('checkout').width('90%').height(46)
+            .backgroundColor('#C8102E').enabled(!this.busy && !this.error && cartQuantity(this.items, true) > 0)
+            .onClick(this.onCheckout).margin({ top: 8, bottom: 12 })
+        }
       }
     }.width('100%').height('100%')
   }

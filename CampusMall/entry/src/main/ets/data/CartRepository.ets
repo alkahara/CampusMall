@@ -41,6 +41,10 @@ export class CartRepository {
   async select(userId: number, selected: boolean, productId?: string): Promise<void> {
     await this.store.update({ selected: selected ? 1 : 0 }, this.predicate(userId, productId));
   }
+  async removeSelected(userId: number, productIds: string[]): Promise<void> {
+    if (productIds.length === 0) { return; }
+    await this.store.delete(this.predicate(userId).in('product_id', productIds));
+  }
   async remove(userId: number, productId: string): Promise<void> {
     await this.store.delete(this.predicate(userId, productId));
   }

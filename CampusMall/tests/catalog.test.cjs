@@ -44,13 +44,13 @@ test('all five categories paginate to a finite end without duplicate IDs', async
     assert.equal((await repo.query(category.id, '', offset, 0)).items.length, 0);
   }
 });
-test('refresh changes order and search is category constrained with empty recovery', async () => {
+test('refresh changes order and search spans categories with empty recovery', async () => {
   const repo = new ProductRepository(0);
   const initial = await repo.query('featured', '', 0, 0);
   const fresh = await repo.query('featured', '', 0, 1);
   assert.notEqual(initial.items[0].id, fresh.items[0].id);
   assert.equal(fresh.total, 64);
-  assert.equal((await repo.query('phone', '卫衣', 0, 0)).total, 0);
+  assert.equal((await repo.query('phone', '卫衣', 0, 0)).total, 4);
   assert.equal((await repo.query('featured', ' 卫衣 ', 0, 0)).total, 4);
   assert.equal((await repo.query('featured', 'UNFINDABLE', 0, 0)).total, 0);
   assert.equal((await repo.query('featured', '', 0, 0)).total, 64);

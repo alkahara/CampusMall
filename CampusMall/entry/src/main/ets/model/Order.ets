@@ -27,7 +27,7 @@ export function orderStatus(status: string): string {
 }
 
 export function orderStatusColor(status: string): string {
-  if (status === 'paid') { return '#245C48'; }
-  if (status === 'cancelled') { return '#59665E'; }
-  return '#B74728';
+  if (status === 'paid') { return '#C8102E'; }
+  if (status === 'cancelled') { return '#6B5E59'; }
+  return '#C8102E';
 }

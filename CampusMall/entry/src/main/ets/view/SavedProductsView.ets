@@ -45,24 +45,24 @@ export struct SavedProductsView {
   build() {
     Column({ space: 10 }) {
       Row() {
-        Text(this.history ? '最近查看的30件好物' : '喜欢的好物，留着慢慢选').fontSize(12).fontColor('#59665E').layoutWeight(1)
+        Text(this.history ? '最近查看的30件好物' : '喜欢的好物，留着慢慢选').fontSize(12).fontColor('#6B5E59').layoutWeight(1)
         if (this.history && this.items.length > 0) {
-          Button('清空').fontSize(12).fontColor('#59665E').backgroundColor(Color.White).enabled(!this.busy)
+          Button('清空').fontSize(12).fontColor('#6B5E59').backgroundColor(Color.White).enabled(!this.busy)
             .onClick(() => { AlertDialog.show({ title: '清空浏览记录', message: '清空后无法恢复，收藏和订单不受影响。',
               primaryButton: { value: '取消', action: () => {} },
               secondaryButton: { value: '清空', action: () => { this.clear(); } } }); })
         }
       }.width('100%').padding({ left: 16, right: 16, top: 10 })
       if (this.error) {
-        Text(this.error).fontColor('#B74728').fontSize(13)
+        Text(this.error).fontColor('#C8102E').fontSize(13)
         Button('重试').enabled(!this.busy).onClick(() => { this.load(); })
       }
-      if (this.busy) { LoadingProgress().width(28).height(28).color('#245C48') }
+      if (this.busy) { LoadingProgress().width(28).height(28).color('#C8102E') }
       if (!this.busy && !this.error && this.items.length === 0) {
         Column({ space: 18 }) {
-          Text(this.history ? '还没有浏览记录' : '还没有收藏的好物').fontSize(22).fontColor('#183D32')
-          Text(this.history ? '看过的商品会留在这里，方便下次找回' : '在商品详情点击爱心，留住喜欢的好物').fontSize(13).fontColor('#59665E')
-          Button('去逛逛').backgroundColor('#245C48').onClick(this.onBrowse)
+          Text(this.history ? '还没有浏览记录' : '还没有收藏的好物').fontSize(22).fontColor('#2B1A17')
+          Text(this.history ? '看过的商品会留在这里，方便下次找回' : '在商品详情点击爱心，留住喜欢的好物').fontSize(13).fontColor('#6B5E59')
+          Button('去逛逛').backgroundColor('#C8102E').onClick(this.onBrowse)
         }.padding(24).width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
       } else {
         List({ space: 12 }) {
@@ -71,9 +71,9 @@ export struct SavedProductsView {
               Column({ space: 6 }) {
                 ProductCard({ product: item.product, onOpen: this.onOpen })
                 if (this.history) {
-                  Text('最近查看：' + new Date(item.time).toLocaleString()).fontSize(11).fontColor('#59665E').padding({ left: 12, bottom: 8 })
+                  Text('最近查看：' + new Date(item.time).toLocaleString()).fontSize(11).fontColor('#6B5E59').padding({ left: 12, bottom: 8 })
                 } else {
-                  Button('取消收藏').fontSize(12).fontColor('#59665E').backgroundColor(Color.White).enabled(!this.busy)
+                  Button('取消收藏').fontSize(12).fontColor('#6B5E59').backgroundColor(Color.White).enabled(!this.busy)
                     .onClick(() => { this.remove(item.product.id); })
                 }
               }.width('100%').alignItems(HorizontalAlign.Start)
@@ -81,6 +81,6 @@ export struct SavedProductsView {
           }, (item: SavedProduct) => item.product.id + ':' + item.time)
         }.padding({ left: 16, right: 16 }).width('100%').layoutWeight(1)
       }
-    }.width('100%').height('100%').backgroundColor('#F7F8F5')
+    }.width('100%').height('100%').backgroundColor('#FAF7F2')
   }
 }
