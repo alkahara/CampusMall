@@ -9,6 +9,9 @@ import { SavedProduct } from '../model/SavedProduct';
 import { CheckoutView } from '../view/CheckoutView';
 import { AddressBookView } from '../view/AddressBookView';
 import { OrderRecordsView } from '../view/OrderRecordsView';
+import { OrderNavigation, OrderRouteParams } from '../viewmodel/OrderNavigation';
+import { AppNavigation, PageRouteParams, AddressRouteParams } from '../viewmodel/AppNavigation';
+import { Order } from '../model/Order';
 import { Address } from '../model/Address';
 import { openDatabase } from '../data/AppDatabase';
 import { CartRepository } from '../data/CartRepository';
@@ -27,29 +30,26 @@ import { ProductDetail } from '../view/ProductDetail';
 @Component
 struct Index {
   private paths: NavPathStack = new NavPathStack();
+  private navigator: AppNavigation = new AppNavigation(this.paths);
+  private orderNavigation: OrderNavigation = new OrderNavigation(this.navigator);
   private cart?: CartRepository;
   private favorites?: FavoriteRepository;
   private browsing?: BrowseHistoryRepository;
   private detailRequest: number = 0;
   @State favorite: boolean = false;
   @State favoriteBusy: boolean = false;
-  @State savedRevision: number = 0;
   private cartRequest: number = 0;
-  @State initialOrderId: string = '';
-  @State initialOrderFilter: string = 'all';
-  @State checkoutRevision: number = 0;
   @State budgetRevision: number = 0;
   @State directPurchase: boolean = false;
   @State checkoutItems: CartItem[] = [];
-  @State selectedAddressId: number = 0;
-  @State addressRevision: number = 0;
-  @State choosingAddress: boolean = false;
+  @State pickedAddress?: Address = undefined;
   private pendingProduct?: Product;
   @State detailQuantity: number = 1;
   @State cartItems: CartItem[] = [];
   @State cartBusy: boolean = false;
   @State cartError: string = '';
   @State section: number = 0;
+  @State visitedSections: number[] = [0];
   @State user?: User = undefined;
   @State ready: boolean = false;
   @State sessionError: string = '';
@@ -59,8 +59,8 @@ struct Index {
     this.sessionError = '';
     try {
       await authService.initialize(this.getUIContext().getHostContext() as common.UIAbilityContext);
-      this.cart = new CartRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext));
       const store = await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext);
+      this.cart = new CartRepository(store);
       this.favorites = new FavoriteRepository(store); this.browsing = new BrowseHistoryRepository(store);
       this.user = authService.user; this.ready = true;
       await this.refreshCart();
@@ -69,7 +69,7 @@ struct Index {
   private async logout(): Promise<void> {
     if (this.signingOut) { return; }
     this.signingOut = true; this.sessionError = '';
-    try { await authService.logout(); this.user = undefined; this.cartRequest++; this.cartItems = []; this.cartError = ''; }
+    try { await authService.logout(); this.user = undefined; this.detailRequest++; this.cartRequest++; this.cartItems = []; this.cartError = ''; }
     catch { this.sessionError = '退出失败，请重试'; }
     finally { this.signingOut = false; }
   }
@@ -96,35 +96,37 @@ struct Index {
     this.directPurchase = false;
     this.checkoutItems = this.cartItems.filter((item: CartItem) => item.selected);
     if (this.checkoutItems.length === 0) { return; }
-    this.selectedAddressId = 0;
-    this.paths.pushPath({ name: 'checkout' });
+    this.pickedAddress = undefined;
+    this.navigator.pushPath({ name: 'checkout' });
   }
   private buyNow(product: Product, quantity: number): void {
     if (this.cartBusy || !this.ready) { return; }
     if (!this.user) {
       this.pendingProduct = product; this.detailQuantity = quantity; this.detail = undefined;
-      this.paths.pushPath({ name: 'auth' }); return;
+      this.navigator.pushPath({ name: 'auth' }); return;
     }
     this.directPurchase = true;
     this.checkoutItems = [{ product: product, quantity: quantity, selected: true }];
-    this.selectedAddressId = 0; this.detail = undefined;
-    this.paths.pushPath({ name: 'checkout' });
+    this.pickedAddress = undefined; this.detail = undefined;
+    this.navigator.pushPath({ name: 'checkout' });
   }
   private leaveCheckout(): void {
-    this.paths.pop();
+    if (!this.navigator.pop('checkout')) { return; }
     if (this.directPurchase && this.checkoutItems.length > 0) {
       this.detailQuantity = this.checkoutItems[0].quantity;
       this.detail = this.checkoutItems[0].product;
       this.readFavorite(this.detail);
     }
-    this.refreshCart();
   }
   private async openProduct(product: Product): Promise<void> {
+    if (this.detail?.id === product.id) { return; }
     this.searchController.stopEditing(); this.detailQuantity = 1; this.detail = product;
-    await this.readFavorite(product);
+    await Promise.all([this.readFavorite(product), this.recordBrowse(product)]);
+  }
+  private async recordBrowse(product: Product): Promise<void> {
     const userId = this.user?.id;
     if (userId && this.browsing) {
-      try { await this.browsing.record(userId, product.id); this.savedRevision++; }
+      try { await this.browsing.record(userId, product.id); this.navigator.changed('history'); }
       catch { this.getUIContext().getPromptAction().showToast({ message: '浏览记录保存失败' }); }
     }
   }
@@ -133,8 +135,8 @@ struct Index {
     this.favorite = false; this.favoriteBusy = true;
     const userId = this.user?.id;
     try {
-      const items = userId && this.favorites ? await this.favorites.list(userId) : [];
-      if (request === this.detailRequest) { this.favorite = items.some((item: SavedProduct) => item.product.id === product.id); }
+      const selected = userId && this.favorites ? await this.favorites.contains(userId, product.id) : false;
+      if (request === this.detailRequest) { this.favorite = selected; }
     } catch { this.getUIContext().getPromptAction().showToast({ message: '收藏状态读取失败，请重试' }); }
     finally { if (request === this.detailRequest) { this.favoriteBusy = false; } }
   }
@@ -143,7 +145,7 @@ struct Index {
     if (!product || this.favoriteBusy) { return; }
     if (!this.user) {
       this.pendingProduct = product; this.detailQuantity = quantity; this.detail = undefined;
-      this.paths.pushPath({ name: 'auth' }); return;
+      this.navigator.pushPath({ name: 'auth' }); return;
     }
     if (!this.favorites) { return; }
     this.favoriteBusy = true;
@@ -151,7 +153,7 @@ struct Index {
     try {
       await this.favorites.set(this.user.id, product.id, selected);
       if (this.detail?.id === product.id) { this.favorite = selected; }
-      this.savedRevision++;
+      this.navigator.changed('favorites');
       this.getUIContext().getPromptAction().showToast({ message: selected ? '已收藏' : '已取消收藏' });
     } catch { this.getUIContext().getPromptAction().showToast({ message: '收藏操作失败，请重试' }); }
     finally { this.favoriteBusy = false; }
@@ -166,7 +168,7 @@ struct Index {
     if (!this.ready) { this.getUIContext().getPromptAction().showToast({ message: '本地数据尚未就绪，请稍后重试' }); return; }
     if (!this.user) {
       this.pendingProduct = product; this.detailQuantity = quantity; this.detail = undefined;
-      this.paths.pushPath({ name: 'auth' }); return;
+      this.navigator.pushPath({ name: 'auth' }); return;
     }
     await this.changeCart(async (cart: CartRepository, id: number) => { await cart.add(id, product.id, quantity); });
     this.getUIContext().getPromptAction().showToast({ message: this.cartError || '已加入购物车' });
@@ -180,8 +182,30 @@ struct Index {
 
   aboutToDisappear(): void { clearTimeout(this.searchTimer); }
   onBackPress(): boolean {
-    if (this.detail !== undefined) { this.detail = undefined; return true; }
+    if (this.detail !== undefined) { this.closeProduct(); return true; }
     return false;
+  }
+  private closeProduct(): void {
+    if (!this.detail) { return; }
+    this.detailRequest++; this.detail = undefined; this.navigator.refreshCurrent();
+  }
+  private switchSection(index: number): void {
+    if (this.section === index) { return; }
+    this.searchController.stopEditing();
+    if (!this.visitedSections.includes(index)) { this.visitedSections = this.visitedSections.concat([index]); }
+    this.section = index;
+  }
+  private goShopping(index: number): void {
+    this.navigator.clear(); this.detailRequest++; this.detail = undefined; this.switchSection(index);
+  }
+  private openAddresses(pickMode: boolean): void {
+    const param: AddressRouteParams = { pickMode: pickMode, page: this.navigator.page('addresses') };
+    this.navigator.pushPath({ name: 'addresses', param: param });
+  }
+  private editAddress(address?: Address, defaultForNew: boolean = false): void {
+    const param: AddressRouteParams = { pickMode: false, address: address, defaultForNew: defaultForNew,
+      page: this.navigator.page('address-editor') };
+    this.navigator.pushPath({ name: 'address-editor', param: param });
   }
 
   @Builder
@@ -203,53 +227,77 @@ struct Index {
   }
 
   @Builder
-  destination(name: string) {
+  destination(name: string, param: Object) {
     if (name === 'checkout') {
       NavDestination() {
-        CheckoutView({ revision: this.checkoutRevision, directPurchase: this.directPurchase, userId: this.user?.id || 0, items: this.checkoutItems, selectedAddressId: this.selectedAddressId,
-          addressRevision: this.addressRevision,
-          onAddresses: () => { this.choosingAddress = true; this.paths.pushPath({ name: 'addresses' }); },
-          onCreated: () => { this.refreshCart(); },
-          onOrder: (id: string) => { this.initialOrderId = id; this.initialOrderFilter = 'all'; this.paths.pushPath({ name: 'orders' }); },
-          onPay: (id: string) => { this.initialOrderId = id; this.initialOrderFilter = 'all'; this.paths.pushPath({ name: 'payment' }); },
+        CheckoutView({ page: (param as PageRouteParams).page, pickedAddress: this.pickedAddress,
+          directPurchase: this.directPurchase, userId: this.user?.id || 0, items: this.checkoutItems,
+          onAddresses: () => { this.openAddresses(true); },
+          onCreated: () => { this.orderNavigation.changed(); this.navigator.changed('orders'); this.refreshCart(); },
+          onOrder: (order: Order) => { this.orderNavigation.openDetail(order.id, true, order); },
+          onPay: (order: Order) => { this.orderNavigation.payFromCheckout(order.id, order); },
           onDone: () => { this.leaveCheckout(); } })
-      }.title('确认订单').backgroundColor('#FAF7F2').onShown(() => { this.checkoutRevision++; })
+      }.title('确认订单').backgroundColor('#FAF7F2').onShown(() => { this.navigator.shown(param as PageRouteParams); })
         .onBackPressed(() => { this.leaveCheckout(); return true; })
-    } else if (name === 'addresses') {
+    } else if (name === 'addresses' || name === 'address-editor') {
       NavDestination() {
-        AddressBookView({ userId: this.user?.id || 0, pickMode: this.choosingAddress,
-          onChanged: () => { this.addressRevision++; },
-          onPick: (address: Address) => { this.selectedAddressId = address.id; this.paths.pop(); } })
-      }.title(this.choosingAddress ? '选择收货地址' : '收货地址').backgroundColor('#FAF7F2')
+        AddressBookView({ userId: this.user?.id || 0, page: (param as AddressRouteParams).page,
+          editor: name === 'address-editor', initialAddress: (param as AddressRouteParams).address,
+          defaultForNew: (param as AddressRouteParams).defaultForNew || false, pickMode: (param as AddressRouteParams).pickMode,
+          onChanged: () => { this.navigator.changed('addresses'); this.navigator.acknowledgeCurrent('addresses'); },
+          onEdit: (address?: Address, defaultForNew?: boolean) => { this.editAddress(address, defaultForNew); },
+          onDone: () => { this.navigator.pop(name); },
+          onPick: (address: Address) => { this.pickedAddress = address; this.navigator.pop(name); } })
+      }.title(name === 'address-editor' ? '编辑收货地址' : ((param as AddressRouteParams).pickMode ? '选择收货地址' : '收货地址'))
+        .backgroundColor('#FAF7F2').onShown(() => { this.navigator.shown(param as PageRouteParams); })
     } else if (name === 'think-later') {
-      NavDestination() { ThinkLaterView({ userId: this.user?.id || 0, onOpen: (product: Product) => { this.openProduct(product); } }) }.title('先想想').backgroundColor('#FAF7F2')
+      NavDestination() { ThinkLaterView({ page: (param as PageRouteParams).page, userId: this.user?.id || 0,
+        onChanged: () => { this.navigator.changed('think-later'); this.navigator.acknowledgeCurrent('think-later'); }, onOpen: (product: Product) => { this.openProduct(product); } }) }
+        .title('先想想').backgroundColor('#FAF7F2').onShown(() => { this.navigator.shown(param as PageRouteParams); })
     } else if (name === 'budget') {
-      NavDestination() { BudgetView({ userId: this.user?.id || 0 }) }.title('我的预算').backgroundColor('#FAF7F2').onDisAppear(() => { this.budgetRevision++; })
-    } else if (name === 'orders' || name === 'payment') {
-      NavDestination() { OrderRecordsView({ onContinueShopping: () => { this.paths.clear(); this.detail = undefined; this.section = 0; this.refreshCart(); }, initialPay: name === 'payment', userId: this.user?.id || 0, initialOrderId: this.initialOrderId, initialFilter: this.initialOrderFilter }) }.title(name === 'payment' ? '订单与支付' : '我的订单').backgroundColor('#FAF7F2')
+      NavDestination() { BudgetView({ page: (param as PageRouteParams).page, userId: this.user?.id || 0,
+        onChanged: () => { this.navigator.changed('budget'); this.navigator.acknowledgeCurrent('budget'); this.budgetRevision++; } }) }
+        .title('我的预算').backgroundColor('#FAF7F2').onShown(() => { this.navigator.shown(param as PageRouteParams); })
+    } else if (name === 'orders' || name === 'order-detail' || name === 'payment' || name === 'payment-success') {
+      NavDestination() {
+        OrderRecordsView({
+          mode: name === 'orders' ? 'list' : (name === 'order-detail' ? 'detail' : (name === 'payment' ? 'payment' : 'success')),
+          userId: this.user?.id || 0, page: (param as OrderRouteParams).page,
+          initialOrder: (param as OrderRouteParams).order,
+          initialOrderId: (param as OrderRouteParams).orderId, initialFilter: (param as OrderRouteParams).filter,
+          onOpenOrder: (order: Order) => { this.orderNavigation.openDetail(order.id, true, order); },
+          onPay: (order: Order) => { this.orderNavigation.openPayment(order.id, order); },
+          onChanged: () => { this.orderNavigation.changed(); this.navigator.changed('orders'); this.budgetRevision++; },
+          onPaymentSucceeded: (order: Order) => { this.orderNavigation.paymentSucceeded(order.id, order); },
+          onBack: () => { this.orderNavigation.back(name); },
+          onContinueShopping: () => { this.goShopping(0); }
+        })
+      }.title(name === 'orders' ? '我的订单' : (name === 'order-detail' ? '订单详情' : (name === 'payment' ? '收银台' : '支付成功')))
+        .backgroundColor('#FAF7F2').onShown(() => { this.orderNavigation.shown(param as OrderRouteParams); })
     } else if (name === 'favorites' || name === 'history') {
       NavDestination() {
-        SavedProductsView({ userId: this.user?.id || 0, history: name === 'history', revision: this.savedRevision,
+        SavedProductsView({ page: (param as PageRouteParams).page, userId: this.user?.id || 0, history: name === 'history',
+          onChanged: () => { this.navigator.changed(name); this.navigator.acknowledgeCurrent(name); },
           onOpen: (product: Product) => { this.openProduct(product); },
-          onBrowse: () => { this.paths.pop(); this.section = 0; } })
+          onBrowse: () => { this.goShopping(0); } })
       }.title(name === 'history' ? '最近浏览' : '我的收藏').backgroundColor('#FAF7F2')
+        .onShown(() => { this.navigator.shown(param as PageRouteParams); })
     } else if (name === 'auth') {
       NavDestination() {
         AuthView({ onSuccess: (user: User) => {
-          this.user = user; this.cartItems = []; this.refreshCart(); this.paths.pop(); this.restoreDetail();
+          this.detailRequest++; this.user = user; this.cartItems = []; this.refreshCart(); this.navigator.pop('auth'); this.restoreDetail();
         } })
       }.title('账号登录').backgroundColor('#FAF7F2')
-        .onBackPressed(() => { this.paths.pop(); this.restoreDetail(); return true; })
+        .onBackPressed(() => { this.navigator.pop('auth'); this.restoreDetail(); return true; })
     }
   }
   @Builder
   loginButton() {
     Button('登录 / 注册').id('open-login').height(46).backgroundColor('#C8102E')
-      .enabled(this.ready).onClick(() => { this.paths.pushPath({ name: 'auth' }); })
+      .enabled(this.ready).onClick(() => { this.navigator.pushPath({ name: 'auth' }); })
   }
   private openOrders(filter: string): void {
-    this.initialOrderId = ''; this.initialOrderFilter = filter;
-    this.paths.pushPath({ name: 'orders' });
+    this.orderNavigation.openList(filter);
   }
   @Builder
   orderShortcut(label: string, filter: string, icon: string) {
@@ -279,7 +327,7 @@ struct Index {
         Button('重试').onClick(() => { this.ready ? this.logout() : this.loadSession(); })
       }
       if (this.user) {
-        BudgetCard({ onThink: () => { this.paths.pushPath({ name: 'think-later' }); }, revision: this.budgetRevision, userId: this.user.id, onOpen: () => { this.paths.pushPath({ name: 'budget' }); } })
+        BudgetCard({ onThink: () => { this.navigator.pushPath({ name: 'think-later' }); }, revision: this.budgetRevision, userId: this.user.id, onOpen: () => { this.navigator.pushPath({ name: 'budget' }); } })
         Column() {
           Row() {
             Text('我的订单').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
@@ -299,13 +347,13 @@ struct Index {
             Image($rawfile('icons/heart.svg')).width(23).height(23)
             Text('我的收藏').fontSize(15).fontColor('#2B1A17').layoutWeight(1)
             Image($rawfile('icons/arrow.svg')).width(17).height(17)
-          }.padding(18).width('100%').onClick(() => { this.paths.pushPath({ name: 'favorites' }); })
+          }.padding(18).width('100%').onClick(() => { this.navigator.pushPath({ name: 'favorites' }); })
           Divider().color('#F3ECE7')
           Row({ space: 12 }) {
             Image($rawfile('icons/pending.svg')).width(23).height(23)
             Text('最近浏览').fontSize(15).fontColor('#2B1A17').layoutWeight(1)
             Image($rawfile('icons/arrow.svg')).width(17).height(17)
-          }.padding(18).width('100%').onClick(() => { this.paths.pushPath({ name: 'history' }); })
+          }.padding(18).width('100%').onClick(() => { this.navigator.pushPath({ name: 'history' }); })
         }.width('100%').backgroundColor(Color.White).borderRadius(16)
         Column() {
           Row({ space: 12 }) {
@@ -313,7 +361,7 @@ struct Index {
             Text('收货地址').fontSize(15).fontColor('#2B1A17').layoutWeight(1)
             Image($rawfile('icons/arrow.svg')).width(17).height(17)
           }.padding(18).width('100%').onClick(() => {
-            this.choosingAddress = false; this.paths.pushPath({ name: 'addresses' });
+            this.openAddresses(false);
           })
           Divider().color('#F3ECE7')
           Row({ space: 12 }) {
@@ -321,7 +369,7 @@ struct Index {
             Text('我的购物车').fontSize(15).fontColor('#2B1A17').layoutWeight(1)
             Text(cartQuantity(this.cartItems) + ' 件').fontSize(12).fontColor('#6B5E59')
             Image($rawfile('icons/arrow.svg')).width(17).height(17)
-          }.padding(18).width('100%').onClick(() => { this.section = 1; this.refreshCart(); })
+          }.padding(18).width('100%').onClick(() => { this.switchSection(1); })
         }.width('100%').backgroundColor(Color.White).borderRadius(16)
         Button(this.signingOut ? '正在退出…' : '退出登录').id('logout').enabled(!this.signingOut)
           .width('100%').height(44).fontSize(14).fontColor('#6B5E59').backgroundColor(Color.White).onClick(() => {
@@ -348,7 +396,7 @@ struct Index {
       }.width(24).height(24)
       Text(label).fontColor(this.section === index ? '#C8102E' : '#6B5E59').fontSize(12).fontWeight(this.section === index ? FontWeight.Bold : FontWeight.Normal)
     }.id('main-tab-' + index).accessibilityText(label).layoutWeight(1).height(62).justifyContent(FlexAlign.Center)
-      .onClick(() => { this.section = index; this.searchController.stopEditing(); if (index === 1) { this.refreshCart(); } })
+      .onClick(() => { this.switchSection(index); })
   }
   build() {
     Stack() {
@@ -380,9 +428,11 @@ struct Index {
             } }).layoutWeight(1)
           }
           }.width('100%').layoutWeight(1).visibility(this.section === 0 ? Visibility.Visible : Visibility.None)
-          if (this.section === 1) {
+          if (this.visitedSections.includes(1)) {
+            Column() {
+            ForEach([this.user?.id || 0], (accountId: number) => {
             if (this.user) {
-              CartView({ userId: this.user?.id || 0, items: this.cartItems, busy: this.cartBusy, error: this.cartError,
+              CartView({ userId: this.user?.id || 0, budgetRevision: this.budgetRevision, items: this.cartItems, busy: this.cartBusy, error: this.cartError,
                 onQuantity: (id: string, quantity: number) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.quantity(userId, id, quantity); }); },
                 onSelect: (id: string, selected: boolean) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.select(userId, selected, id); }); },
                 onSelectAll: (selected: boolean) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.select(userId, selected); }); },
@@ -390,7 +440,7 @@ struct Index {
                 onRemove: (id: string) => { this.changeCart(async (cart: CartRepository, userId: number) => { await cart.remove(userId, id); }); },
                 onOpen: (product: Product) => { this.openProduct(product); },
                 onCheckout: () => { this.checkout(); },
-                onBrowse: () => { this.section = 0; }, onRetry: () => { this.refreshCart(); } }).layoutWeight(1)
+                onBrowse: () => { this.switchSection(0); }, onRetry: () => { this.refreshCart(); } }).layoutWeight(1)
             } else {
               Column({ space: 20 }) {
                 Text('登录后查看你的购物车').fontSize(23).fontColor('#2B1A17')
@@ -398,14 +448,21 @@ struct Index {
                 this.loginButton()
               }.padding(24).width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
             }
+            }, (accountId: number) => String(accountId))
+            }.width('100%').layoutWeight(1).visibility(this.section === 1 ? Visibility.Visible : Visibility.None)
           }
-          if (this.section === 2) {
-            Scroll() { Column() { this.accountPanel() }.padding(20).width('100%') }.align(Alignment.Top).layoutWeight(1).width('100%')
+          if (this.visitedSections.includes(2)) {
+            ForEach([this.user?.id || 0], (accountId: number) => {
+              Scroll() { Column() { this.accountPanel() }.padding(20).width('100%') }
+                .align(Alignment.Top).layoutWeight(1).width('100%').visibility(this.section === 2 ? Visibility.Visible : Visibility.None)
+            }, (accountId: number) => String(accountId))
           }
+          if (this.visitedSections.includes(3)) {
           Column() {
             AssistantView({ userId: this.user?.id || 0, onOpen: (product: Product) => { this.openProduct(product); },
-              onOrders: () => { if (this.user) { this.openOrders('all'); } else { this.paths.pushPath({name:'auth'}); } } })
+              onOrders: () => { if (this.user) { this.openOrders('all'); } else { this.navigator.pushPath({name:'auth'}); } } })
           }.width('100%').layoutWeight(1).visibility(this.section === 3 ? Visibility.Visible : Visibility.None)
+          }
           Row() { this.bottomItem('逛逛', 0); this.bottomItem('购物车', 1); this.bottomItem('助手', 3); this.bottomItem('我的', 2) }
             .width('100%').backgroundColor(Color.White)
         }.width('100%').height('100%')
@@ -415,8 +472,9 @@ struct Index {
         ProductDetail({ userId: this.user?.id || 0, product: this.detail, initialQuantity: this.detailQuantity, busy: this.cartBusy,
           favorite: this.favorite, favoriteBusy: this.favoriteBusy,
           onFavorite: (quantity: number) => { this.toggleFavorite(quantity); },
-          onClose: () => { this.detail = undefined; },
-          onCart: () => { this.detail = undefined; this.section = 1; this.refreshCart(); },
+          onClose: () => { this.closeProduct(); },
+          onCart: () => { this.goShopping(1); },
+          onConsiderationChanged: () => { this.navigator.changed('think-later'); },
           onBuy: (product: Product, quantity: number) => { this.buyNow(product, quantity); },
           onAdd: (product: Product, quantity: number) => { this.addToCart(product, quantity); } })
       }

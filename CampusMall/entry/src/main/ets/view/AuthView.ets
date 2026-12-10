@@ -1,9 +1,11 @@
 import { authService } from '../service/AuthService';
 import { accountError, passwordError, nicknameError } from '../service/AuthValidation';
 import { User } from '../model/User';
+import { ClickGate } from '../viewmodel/AppNavigation';
 
 @Component
 export struct AuthView {
+  private clicks: ClickGate = new ClickGate();
   onSuccess: (user: User) => void = () => {};
   @State registering: boolean = false;
   @State account: string = '';
@@ -76,6 +78,7 @@ export struct AuthView {
         Button(this.registering ? '已有账号，去登录' : '没有账号？注册一个').id('auth-toggle')
           .fontColor('#C8102E').backgroundColor(Color.Transparent).enabled(!this.busy)
           .onClick(() => {
+            if (!this.clicks.allow('auth-mode')) { return; }
             this.registering = !this.registering; this.password = ''; this.confirmation = '';
             this.error = ''; this.notice = ''; this.submitted = false;
           })

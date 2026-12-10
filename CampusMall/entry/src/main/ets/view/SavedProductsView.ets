@@ -5,12 +5,14 @@ import { BrowseHistoryRepository } from '../data/BrowseHistoryRepository';
 import { SavedProduct } from '../model/SavedProduct';
 import { Product } from '../model/Product';
 import { ProductCard } from './ProductCard';
+import { PageState } from '../viewmodel/AppNavigation';
 
 @Component
 export struct SavedProductsView {
   userId: number = 0;
   history: boolean = false;
-  @Prop @Watch('load') revision: number = 0;
+  page: PageState = new PageState();
+  onChanged: () => void = () => {};
   onOpen: (product: Product) => void = () => {};
   onBrowse: () => void = () => {};
   private favorites?: FavoriteRepository;
@@ -18,12 +20,15 @@ export struct SavedProductsView {
   @State items: SavedProduct[] = [];
   @State busy: boolean = true;
   @State error: string = '';
-  aboutToAppear(): void { this.load(); }
+  aboutToAppear(): void { this.page.refresh = () => { this.load(); }; this.load(); }
+  aboutToDisappear(): void { this.page.refresh = undefined; }
   private async load(): Promise<void> {
     this.busy = true; this.error = '';
     try {
-      const store = await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext);
-      this.favorites = new FavoriteRepository(store); this.browsing = new BrowseHistoryRepository(store);
+      if (!this.favorites || !this.browsing) {
+        const store = await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext);
+        this.favorites = new FavoriteRepository(store); this.browsing = new BrowseHistoryRepository(store);
+      }
       this.items = this.history ? await this.browsing.list(this.userId) : await this.favorites.list(this.userId);
     } catch { this.error = '读取失败，请重试'; }
     finally { this.busy = false; }
@@ -31,14 +36,14 @@ export struct SavedProductsView {
   private async remove(id: string): Promise<void> {
     if (this.busy || !this.favorites) { return; }
     this.busy = true; this.error = '';
-    try { await this.favorites.set(this.userId, id, false); this.items = this.items.filter((item: SavedProduct) => item.product.id !== id); }
+    try { await this.favorites.set(this.userId, id, false); this.items = this.items.filter((item: SavedProduct) => item.product.id !== id); this.onChanged(); }
     catch { this.error = '取消收藏失败，请重试'; }
     finally { this.busy = false; }
   }
   private async clear(): Promise<void> {
     if (this.busy || !this.browsing) { return; }
     this.busy = true; this.error = '';
-    try { await this.browsing.clear(this.userId); this.items = []; }
+    try { await this.browsing.clear(this.userId); this.items = []; this.onChanged(); }
     catch { this.error = '清空失败，请重试'; }
     finally { this.busy = false; }
   }

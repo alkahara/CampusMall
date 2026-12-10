@@ -8,7 +8,7 @@ require.extensions['.ets'] = (module, filename) => module._compile(ts.transpileM
 const { ReviewRepository } = require('../entry/src/main/ets/data/ReviewRepository.ets');
 function fixture() {
   const reviews = [], paid = new Set();
-  const columns = ['user_id', 'nickname', 'rating', 'content', 'created_at'];
+  const columns = ['order_id', 'user_id', 'nickname', 'rating', 'content', 'created_at'];
   const rows = data => {
     let index = -1;
     return { goToNextRow: () => ++index < data.length, getColumnIndex: key => columns.indexOf(key),
@@ -23,26 +23,28 @@ function fixture() {
   return { repo: new ReviewRepository(store), reviews, paid };
 }
 test('only the paid account and product may be reviewed', async () => {
-  const f = fixture(); f.paid.add('1:cup');
-  assert.equal(await f.repo.canReview(0, 'cup'), false);
-  await assert.rejects(f.repo.add(2, 'cup', 5, '好用'), /支付/);
-  await assert.rejects(f.repo.add(1, 'shirt', 5, '好用'), /支付/);
+  const f = fixture(); f.paid.add('1:order-1:cup');
+  assert.equal(await f.repo.canReview(0, 'order-1', 'cup'), false);
+  await assert.rejects(f.repo.add(2, 'order-1', 'cup', 5, '好用'), /支付/);
+  await assert.rejects(f.repo.add(1, 'order-1', 'shirt', 5, '好用'), /支付/);
   assert.equal(f.reviews.length, 0);
 });
 test('reject invalid ratings and empty or oversized text', async () => {
-  const f = fixture(); f.paid.add('1:cup');
-  for (const rating of [0, 6, 2.5]) await assert.rejects(f.repo.add(1, 'cup', rating, '好用'), /评分/);
-  for (const content of ['  ', '好'.repeat(301)]) await assert.rejects(f.repo.add(1, 'cup', 5, content), /评价/);
+  const f = fixture(); f.paid.add('1:order-1:cup');
+  for (const rating of [0, 6, 2.5]) await assert.rejects(f.repo.add(1, 'order-1', 'cup', rating, '好用'), /评分/);
+  for (const content of ['  ', '好'.repeat(301)]) await assert.rejects(f.repo.add(1, 'order-1', 'cup', 5, content), /评价/);
   assert.equal(f.reviews.length, 0);
 });
 test('save rating and trimmed text; prevent duplicate reviews; isolate products', async () => {
-  const f = fixture(); f.paid.add('1:cup'); f.paid.add('2:cup');
-  await f.repo.add(1, 'cup', 4, '  杯子好用  ');
+  const f = fixture(); f.paid.add('1:order-1:cup'); f.paid.add('2:order-2:cup'); f.paid.add('1:order-3:cup');
+  await f.repo.add(1, 'order-1', 'cup', 4, '  杯子好用  ');
   const [review] = await f.repo.list('cup');
   assert.equal(review.rating, 4); assert.equal(review.content, '杯子好用');
   assert.equal(review.nickname, '测试用户'); assert.ok(review.createdAt > 0);
-  await assert.rejects(f.repo.add(1, 'cup', 5, '再次评价'), /已经评价/);
-  await f.repo.add(2, 'cup', 5, '不错');
-  assert.equal((await f.repo.list('cup')).length, 2);
+  assert.equal(review.orderId, 'order-1');
+  await assert.rejects(f.repo.add(1, 'order-1', 'cup', 5, '再次评价'), /已经评价/);
+  await f.repo.add(2, 'order-2', 'cup', 5, '不错');
+  await f.repo.add(1, 'order-3', 'cup', 3, '再次购买的评价');
+  assert.equal((await f.repo.list('cup')).length, 3);
   assert.deepEqual(await f.repo.list('shirt'), []);
 });

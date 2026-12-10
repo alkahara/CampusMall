@@ -2,11 +2,18 @@ import { common } from '@kit.AbilityKit';
 import { openDatabase } from '../data/AppDatabase';
 import { AddressRepository } from '../data/AddressRepository';
 import { Address, addressError } from '../model/Address';
+import { PageState } from '../viewmodel/AppNavigation';
 
 @Component
 export struct AddressBookView {
   userId: number = 0;
   pickMode: boolean = false;
+  page: PageState = new PageState();
+  editor: boolean = false;
+  initialAddress?: Address;
+  defaultForNew: boolean = false;
+  onEdit: (address?: Address, defaultForNew?: boolean) => void = () => {};
+  onDone: () => void = () => {};
   onPick: (address: Address) => void = () => {};
   onChanged: () => void = () => {};
   private repository?: AddressRepository;
@@ -19,19 +26,24 @@ export struct AddressBookView {
   @State isDefault: boolean = false;
   @State busy: boolean = true;
   @State error: string = '';
-  aboutToAppear(): void { this.load(); }
+  aboutToAppear(): void {
+    this.page.refresh = () => { this.load(); };
+    if (this.editor) { this.edit(this.initialAddress); }
+    this.load();
+  }
+  aboutToDisappear(): void { this.page.refresh = undefined; }
   private async load(): Promise<void> {
     this.busy = true; this.error = '';
     try {
-      this.repository = new AddressRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext));
-      this.addresses = await this.repository.list(this.userId);
+      if (!this.repository) { this.repository = new AddressRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext)); }
+      if (!this.editor) { this.addresses = await this.repository.list(this.userId); }
     } catch { this.error = '地址读取失败，请重试'; }
     finally { this.busy = false; }
   }
   private edit(address?: Address): void {
     this.editingId = address?.id || 0; this.recipient = address?.recipient || '';
     this.phone = address?.phone || ''; this.detail = address?.detail || '';
-    this.isDefault = address?.isDefault || this.addresses.length === 0;
+    this.isDefault = address?.isDefault || this.defaultForNew;
     this.error = ''; this.editing = true;
   }
   private async save(): Promise<void> {
@@ -42,7 +54,7 @@ export struct AddressBookView {
     try {
       await this.repository.save(this.userId, { id: this.editingId, recipient: this.recipient, phone: this.phone,
         detail: this.detail, isDefault: this.isDefault });
-      this.addresses = await this.repository.list(this.userId); this.editing = false; this.onChanged();
+      this.onChanged(); this.onDone();
     } catch { this.error = '地址保存失败，请重试'; }
     finally { this.busy = false; }
   }
@@ -78,8 +90,6 @@ export struct AddressBookView {
             Text('每个账号保留一个默认地址，当前默认地址需通过选择其他地址来更换。').fontSize(12).fontColor('#6B5E59')
             Button(this.busy ? '正在保存…' : '保存地址').width('100%').height(46).backgroundColor('#C8102E')
               .enabled(!this.busy).onClick(() => { this.save(); })
-            Button('返回地址列表').fontColor('#C8102E').backgroundColor('#F9EBED').enabled(!this.busy)
-              .onClick(() => { this.editing = false; this.error = ''; })
           }.padding(20).width('100%')
         }.layoutWeight(1).width('100%').align(Alignment.Top)
       } else {
@@ -103,7 +113,7 @@ export struct AddressBookView {
                   }
                   Blank()
                   Button('编辑').fontSize(12).backgroundColor('#F9EBED').fontColor('#C8102E').enabled(!this.busy)
-                    .onClick(() => { this.edit(address); })
+                    .onClick(() => { this.onEdit(address); })
                   Button('删除').fontSize(12).fontColor('#6B5E59').backgroundColor(Color.Transparent).enabled(!this.busy)
                     .onClick(() => {
                       AlertDialog.show({ title: '删除地址', message: '历史订单中的收货地址不会改变。确定删除？',
@@ -120,7 +130,7 @@ export struct AddressBookView {
         }.layoutWeight(1).width('100%').padding({ left: 16, right: 16 })
         if (this.error) { Button('重新读取').enabled(!this.busy).onClick(() => { this.load(); }) }
         Button('新增地址').width('90%').height(46).backgroundColor('#C8102E').enabled(!this.busy && this.repository !== undefined)
-          .onClick(() => { this.edit(); }).margin({ bottom: 16 })
+          .onClick(() => { this.onEdit(undefined, this.addresses.length === 0); }).margin({ bottom: 16 })
       }
     }.width('100%').height('100%').backgroundColor('#FAF7F2')
   }

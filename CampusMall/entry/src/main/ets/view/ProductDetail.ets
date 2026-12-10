@@ -8,6 +8,7 @@ export struct ProductDetail {
   @Prop userId: number = 0;
   onClose: () => void = () => {};
   onCart: () => void = () => {};
+  onConsiderationChanged: () => void = () => {};
   onAdd: (product: Product, quantity: number) => void = () => {};
   onBuy: (product: Product, quantity: number) => void = () => {};
   @Prop initialQuantity: number = 1;
@@ -60,7 +61,7 @@ export struct ProductDetail {
             Text('预算提醒').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#2B1A17').width('100%')
             PurchaseBudget({ embedded: true, userId: this.userId, amount: this.product.priceCents * this.quantity })
             Divider().color('#F3ECE7')
-            ThinkLaterButton({ userId: this.userId, productId: this.product.id })
+            ThinkLaterButton({ userId: this.userId, productId: this.product.id, onChanged: this.onConsiderationChanged })
           }.padding(16).width('100%').backgroundColor('#EEF3F8').borderRadius(16)
           ReviewsView({ productId: this.product.id, userId: this.userId })
           Button('继续逛逛').id('detail-continue').width('100%').height(48).backgroundColor('#C8102E').onClick(this.onClose)

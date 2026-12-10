@@ -7,19 +7,19 @@ import { Address } from '../model/Address';
 import { Order } from '../model/Order';
 import { CartItem, cartTotal, cartQuantity } from '../model/CartItem';
 import { formatPrice } from '../model/Product';
+import { PageState } from '../viewmodel/AppNavigation';
 
 @Component
 export struct CheckoutView {
-  @Prop @Watch('refreshCreated') revision: number = 0;
+  page: PageState = new PageState();
   directPurchase: boolean = false;
   userId: number = 0;
   @Prop items: CartItem[] = [];
-  @Prop @Watch('refreshAddresses') selectedAddressId: number = 0;
-  @Prop @Watch('refreshAddresses') addressRevision: number = 0;
+  @Prop @Watch('applyPickedAddress') pickedAddress?: Address = undefined;
   onAddresses: () => void = () => {};
   onCreated: () => void = () => {};
-  onOrder: (id: string) => void = () => {};
-  onPay: (id: string) => void = () => {};
+  onOrder: (order: Order) => void = () => {};
+  onPay: (order: Order) => void = () => {};
   onDone: () => void = () => {};
   private addresses?: AddressRepository;
   private orders?: OrderRepository;
@@ -30,26 +30,32 @@ export struct CheckoutView {
   @State busy: boolean = false;
   @State error: string = '';
   @State created?: Order = undefined;
-  aboutToAppear(): void { this.initialize(); }
+  aboutToAppear(): void {
+    this.page.refresh = () => { this.refreshCreated(); this.refreshAddresses(); };
+    this.initialize();
+  }
+  aboutToDisappear(): void { this.page.refresh = undefined; }
+  private applyPickedAddress(): void { if (this.pickedAddress) { this.address = this.pickedAddress; this.error = ''; } }
   private async refreshCreated(): Promise<void> {
     if (!this.orders || !this.created) { return; }
     try {
       const id = this.created.id;
-      this.created = (await this.orders.list(this.userId)).find((order: Order) => order.id === id);
+      this.created = await this.orders.byId(this.userId, id);
     } catch { this.error = '订单状态读取失败，请返回我的订单查看'; }
   }
   private async initialize(): Promise<void> {
     try {
       const store = await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext);
       this.addresses = new AddressRepository(store); this.orders = new OrderRepository(store);
-      await this.refreshAddresses(); this.ready = true;
+      if (this.pickedAddress) { this.applyPickedAddress(); } else { await this.refreshAddresses(); }
+      this.ready = true;
     } catch { this.error = '结算数据读取失败，请返回重试'; }
   }
   private async refreshAddresses(): Promise<void> {
     if (!this.addresses) { return; }
     try {
       const list = await this.addresses.list(this.userId);
-      const id = this.selectedAddressId || this.address?.id || 0;
+      const id = this.address?.id || 0;
       this.address = list.find((a: Address) => a.id === id) || list.find((a: Address) => a.isDefault) || list[0];
       this.error = '';
     } catch { this.address = undefined; this.error = '地址读取失败，请重新选择'; }
@@ -76,9 +82,9 @@ export struct CheckoutView {
             Text(this.created.address.detail).fontColor('#6B5E59')
             Text('订单已保存，可在“我的 → 我的订单”查看。可查看订单详情或前往支付。').fontSize(14).fontColor('#6B5E59')
             Button('查看订单').id('created-order-details').width('100%').backgroundColor('#F9EBED').fontColor('#C8102E')
-              .onClick(() => { if (this.created) { this.onOrder(this.created.id); } })
+              .onClick(() => { if (this.created) { this.onOrder(this.created); } })
             Button('去支付').id('created-order-pay').width('100%').backgroundColor('#C8102E')
-              .enabled(this.created.status === 'pending').onClick(() => { if (this.created) { this.onPay(this.created.id); } })
+              .enabled(this.created.status === 'pending').onClick(() => { if (this.created) { this.onPay(this.created); } })
             Button(this.directPurchase ? '返回商品详情' : '返回购物车').width('100%').backgroundColor(Color.Transparent)
               .fontColor('#6B5E59').onClick(this.onDone)
           }.padding(24).width('100%')

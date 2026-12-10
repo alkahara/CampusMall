@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
+import { migrateLegacyAfterSales } from './AfterSalesRepository';
 
 export async function openDatabase(context: common.UIAbilityContext): Promise<relationalStore.RdbStore> {
   const store = await relationalStore.getRdbStore(context, {
@@ -63,6 +64,44 @@ export async function openDatabase(context: common.UIAbilityContext): Promise<re
       store.version = 6; store.commit();
     } catch (error) { store.rollBack(); throw error as Error; }
   }
-  if (store.version !== 6) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
+  if (store.version === 6) {
+    store.beginTransaction();
+    try {
+      await store.executeSql(`CREATE TABLE IF NOT EXISTS after_sales (
+        order_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+      await migrateLegacyAfterSales(store, context);
+      store.version = 7; store.commit();
+    } catch (error) { store.rollBack(); throw error as Error; }
+  }
+  if (store.version === 7) {
+    store.beginTransaction();
+    try {
+      await store.executeSql('DROP TRIGGER IF EXISTS after_sales_delete_reviews');
+      await store.executeSql('DROP TRIGGER IF EXISTS reviews_block_after_sales');
+      await store.executeSql(`CREATE TABLE reviews_by_order (
+        order_id TEXT NOT NULL, user_id INTEGER NOT NULL, product_id TEXT NOT NULL,
+        rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5), content TEXT NOT NULL,
+        created_at INTEGER NOT NULL, PRIMARY KEY(order_id, product_id))`);
+      // Old reviews had no order ID. Keep each on one most recent eligible purchase.
+      await store.executeSql(`INSERT INTO reviews_by_order(order_id, user_id, product_id, rating, content, created_at)
+        SELECT o.id, r.user_id, r.product_id, r.rating, r.content, r.created_at FROM reviews r
+        JOIN orders o ON o.id = (
+          SELECT candidate.id FROM orders candidate JOIN order_items i ON i.order_id = candidate.id
+          WHERE candidate.user_id = r.user_id AND candidate.status = 'paid' AND i.product_id = r.product_id
+          AND NOT EXISTS (SELECT 1 FROM after_sales a WHERE a.order_id = candidate.id)
+          ORDER BY candidate.created_at DESC, candidate.id DESC LIMIT 1)`);
+      await store.executeSql('DROP TABLE reviews');
+      await store.executeSql('ALTER TABLE reviews_by_order RENAME TO reviews');
+      await store.executeSql(`CREATE TRIGGER after_sales_delete_reviews AFTER INSERT ON after_sales
+        BEGIN DELETE FROM reviews WHERE order_id = NEW.order_id AND user_id = NEW.user_id; END`);
+      await store.executeSql(`CREATE TRIGGER reviews_validate_order BEFORE INSERT ON reviews
+        WHEN NOT EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id = o.id
+          WHERE o.id = NEW.order_id AND o.user_id = NEW.user_id AND o.status = 'paid'
+          AND i.product_id = NEW.product_id AND NOT EXISTS (SELECT 1 FROM after_sales a WHERE a.order_id = o.id))
+        BEGIN SELECT RAISE(ABORT, '仅本人已支付且未申请退款的订单可以评价'); END`);
+      store.version = 8; store.commit();
+    } catch (error) { store.rollBack(); throw error as Error; }
+  }
+  if (store.version !== 8) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
   return store;
 }

@@ -6,6 +6,10 @@ import { SavedProduct } from '../model/SavedProduct';
 export class FavoriteRepository {
   private store: relationalStore.RdbStore;
   constructor(store: relationalStore.RdbStore) { this.store = store; }
+  async contains(userId: number, productId: string): Promise<boolean> {
+    const rows = await this.store.querySql('SELECT 1 FROM favorites WHERE user_id = ? AND product_id = ? LIMIT 1', [userId, productId]);
+    try { return rows.goToNextRow(); } finally { rows.close(); }
+  }
   async list(userId: number): Promise<SavedProduct[]> {
     const rows = await this.store.query(new relationalStore.RdbPredicates('favorites').equalTo('user_id', userId)
       .orderByDesc('saved_at').orderByAsc('product_id'));

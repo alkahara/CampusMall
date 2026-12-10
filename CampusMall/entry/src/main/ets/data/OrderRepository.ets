@@ -10,7 +10,13 @@ export class OrderRepository {
   private submitting: boolean = false;
   constructor(store: relationalStore.RdbStore) { this.store = store; }
   async list(userId: number): Promise<Order[]> {
-    const rows = await this.store.query(new relationalStore.RdbPredicates('orders').equalTo('user_id', userId).orderByDesc('created_at'));
+    return this.read(new relationalStore.RdbPredicates('orders').equalTo('user_id', userId).orderByDesc('created_at'));
+  }
+  async byId(userId: number, id: string): Promise<Order | undefined> {
+    return (await this.read(new relationalStore.RdbPredicates('orders').equalTo('user_id', userId).equalTo('id', id)))[0];
+  }
+  private async read(predicates: relationalStore.RdbPredicates): Promise<Order[]> {
+    const rows = await this.store.query(predicates);
     const result: Order[] = [];
     try {
       while (rows.goToNextRow()) {
@@ -36,7 +42,7 @@ export class OrderRepository {
     if (status !== 'paid' && status !== 'cancelled') { throw new Error('订单操作无效'); }
     await this.store.update({ status: status, paid_at: status === 'paid' ? Date.now() : 0 }, new relationalStore.RdbPredicates('orders')
       .equalTo('user_id', userId).equalTo('id', id).equalTo('status', 'pending'));
-    const order = (await this.list(userId)).find((item: Order) => item.id === id);
+    const order = await this.byId(userId, id);
     if (!order) { throw new Error('订单不存在'); }
     if (order.status !== status) { throw new Error('订单状态已变化，请查看最新状态'); }
     return order;
@@ -46,7 +52,7 @@ export class OrderRepository {
     if (userId <= 0 || items.length === 0) { throw new Error('请选择需要结算的商品'); }
     this.submitting = true;
     try {
-      const existing = (await this.list(userId)).find((o: Order) => o.id === id);
+      const existing = await this.byId(userId, id);
       if (existing) { return existing; }
       this.store.beginTransaction();
       try {

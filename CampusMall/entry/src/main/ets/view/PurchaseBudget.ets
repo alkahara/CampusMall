@@ -1,18 +1,25 @@
 import { common } from '@kit.AbilityKit';
 import { openDatabase } from '../data/AppDatabase';
-import { BudgetRepository, monthKey } from '../data/BudgetRepository';
+import { BudgetRepository, BudgetSnapshot, monthKey } from '../data/BudgetRepository';
 import { formatPrice } from '../model/Product';
 @Component
 export struct PurchaseBudget {
   @Prop userId: number = 0;
   @Prop embedded: boolean = false;
   @Prop amount: number = 0;
+  @Prop @Watch('load') revision: number = 0;
+  @Prop @Watch('applySnapshot') snapshot?: BudgetSnapshot = undefined;
   @State budget: number = 0;
   @State spent: number = 0;
   @State ready: boolean = false;
   @State error: boolean = false;
   aboutToAppear(): void { this.load(); }
+  private applySnapshot(): void {
+    if (this.snapshot) { this.budget = this.snapshot.budget; this.spent = this.snapshot.spent; this.ready = true; this.error = this.snapshot.error || false; }
+  }
   private async load(): Promise<void> {
+    if (this.snapshot) { this.applySnapshot(); return; }
+    if (this.userId <= 0) { this.ready = true; return; }
     try {
       const repo = new BudgetRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext));
       const now = new Date();

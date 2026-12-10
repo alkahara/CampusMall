@@ -2,9 +2,12 @@ import { common } from '@kit.AbilityKit';
 import { openDatabase } from '../data/AppDatabase';
 import { BudgetRepository, MonthSpend, monthKey } from '../data/BudgetRepository';
 import { formatPrice } from '../model/Product';
+import { PageState } from '../viewmodel/AppNavigation';
 @Component
 export struct BudgetView {
   userId: number = 0;
+  page: PageState = new PageState();
+  onChanged: () => void = () => {};
   private repo?: BudgetRepository;
   @State budget: number = 0;
   @State spent: number = 0;
@@ -15,26 +18,17 @@ export struct BudgetView {
   @State expanded: boolean = false;
   @State busy: boolean = false;
   @State error: string = '';
-  aboutToAppear(): void { this.load(); }
+  aboutToAppear(): void { this.page.refresh = () => { this.load(); }; this.load(); }
+  aboutToDisappear(): void { this.page.refresh = undefined; }
   private async load(): Promise<void> {
     this.busy = true; this.error = '';
     try {
-      this.repo = new BudgetRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext));
+      if (!this.repo) { this.repo = new BudgetRepository(await openDatabase(this.getUIContext().getHostContext() as common.UIAbilityContext)); }
       const now = new Date();
       this.budget = await this.repo.amount(this.userId, monthKey(now));
       this.input = this.budget > 0 ? formatPrice(this.budget) : '';
-      const months: MonthSpend[] = [];
-      for (let i = 5; i >= 0; i--) {
-        const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        months.push({ label: monthKey(date), amount: await this.repo.spend(this.userId, date.getTime(), new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime()) });
-      }
-      this.months = months; this.spent = months[5].amount; this.previous = months[4].amount;
-      const days: MonthSpend[] = [];
-      const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-      for (let day = 1; day <= now.getDate(); day++) {
-        days.push({ label: String(day), amount: await this.repo.spend(this.userId, start, new Date(now.getFullYear(), now.getMonth(), day + 1).getTime()) });
-      }
-      this.days = days;
+      const history = await this.repo.history(this.userId, now);
+      this.months = history.months; this.days = history.days; this.spent = history.spent; this.previous = history.previous;
     } catch { this.error = '预算读取失败，请重试'; }
     finally { this.busy = false; }
   }
@@ -42,7 +36,11 @@ export struct BudgetView {
     if (!this.repo || this.busy) { return; }
     if (!/^\d+(\.\d{1,2})?$/.test(this.input.trim())) { this.error = '请输入金额，最多两位小数'; return; }
     this.busy = true;
-    try { await this.repo.save(this.userId, monthKey(new Date()), Math.round(Number(this.input) * 100)); await this.load(); }
+    try {
+      const amount = Math.round(Number(this.input) * 100);
+      await this.repo.save(this.userId, monthKey(new Date()), amount);
+      this.budget = amount; this.input = formatPrice(amount); this.error = ''; this.onChanged();
+    }
     catch (error) { this.error = (error as Error).message; }
     finally { this.busy = false; }
   }

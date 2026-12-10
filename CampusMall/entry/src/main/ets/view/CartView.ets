@@ -5,6 +5,7 @@ import { Product, formatPrice } from '../model/Product';
 @Component
 export struct CartView {
   @Prop userId: number = 0;
+  @Prop budgetRevision: number = 0;
   @State managing: boolean = false;
   @Prop items: CartItem[] = [];
   @Prop busy: boolean = false;
@@ -93,7 +94,7 @@ export struct CartView {
             Text('已选 ' + cartQuantity(this.items, true) + ' 件').fontSize(12).fontColor('#6B5E59')
           }.alignItems(HorizontalAlign.End)
         }.padding(16).width('100%').backgroundColor(Color.White)
-        if (!this.managing) { PurchaseBudget({ userId: this.userId, amount: cartTotal(this.items) }) }
+        if (!this.managing) { PurchaseBudget({ revision: this.budgetRevision, userId: this.userId, amount: cartTotal(this.items) }) }
         if (this.managing) {
           Button('删除所选（' + cartQuantity(this.items, true) + '）').id('cart-delete-selected').width('90%').height(46)
             .backgroundColor('#C8102E').enabled(!this.busy && !this.error && cartQuantity(this.items, true) > 0)

@@ -2,7 +2,7 @@ import { BudgetRepository, monthKey } from '../data/BudgetRepository';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { askAssistant } from '../service/AssistantService';
-import { ChatMessage, OrderSummary, AssistantReply } from '../model/Assistant';
+import { ChatMessage, AssistantMessage, OrderSummary } from '../model/Assistant';
 import { Product, formatPrice } from '../model/Product';
 import { PRODUCTS } from '../data/Catalog';
 import { openDatabase } from '../data/AppDatabase';
@@ -13,19 +13,18 @@ import { ProductCard } from './ProductCard';
 export struct AssistantView {
   @Prop @Watch('accountChanged') userId: number = 0;
   private generation: number = 0;
+  private messageId: number = 0;
   onOpen: (product: Product) => void = () => {};
   onOrders: () => void = () => {};
   private scroller: Scroller = new Scroller();
   private settings?: preferences.Preferences;
   @State endpoint: string = 'http://127.0.0.1:8787';
-  @State messages: ChatMessage[] = [];
+  @State messages: AssistantMessage[] = [];
   @State input: string = '';
   @State busy: boolean = false;
   @State error: string = '';
-  @State reply?: AssistantReply = undefined;
-  @State products: Product[] = [];
   aboutToAppear(): void { this.loadSettings(); }
-  private accountChanged(): void { this.generation++; this.messages = []; this.reply = undefined; this.products = []; this.input = ''; this.error = ''; this.busy = false; }
+  private accountChanged(): void { this.generation++; this.messages = []; this.input = ''; this.error = ''; this.busy = false; }
   private async loadSettings(): Promise<void> {
     try {
       this.settings = await preferences.getPreferences(this.getUIContext().getHostContext() as common.UIAbilityContext, 'campusmall_assistant');
@@ -35,8 +34,11 @@ export struct AssistantView {
   private async send(text: string): Promise<void> {
     if (this.busy || !text.trim()) { return; }
     const generation = ++this.generation;
-    this.busy = true; this.error = ''; this.reply = undefined; this.products = []; this.input = '';
-    const next: ChatMessage[] = this.messages.concat([{ role: 'user', content: text.trim() }]);
+    this.busy = true; this.error = ''; this.input = '';
+    const next: AssistantMessage[] = this.messages.concat([{
+      id: ++this.messageId, role: 'user', content: text.trim(), products: [],
+      budgetCents: -1, budgetMode: 'single', showOrders: false
+    }]);
     this.messages = next;
     try {
       let orders: OrderSummary[] = [];
@@ -51,12 +53,17 @@ export struct AssistantView {
         }
         orders = list.slice(0,20).map((o: Order): OrderSummary => ({ id: o.id, status: o.status, totalCents: o.totalCents }));
       }
-      const result = await askAssistant(this.endpoint, next.slice(-12), orders, remainingBudget);
+      const context: ChatMessage[] = next.slice(-12).map((message: AssistantMessage): ChatMessage => ({
+        role: message.role, content: message.content
+      }));
+      const result = await askAssistant(this.endpoint, context, orders, remainingBudget);
       if (generation !== this.generation) { return; }
-      this.reply = result;
-      this.products = result.productIds.map((id: string) => PRODUCTS.find((p: Product) => p.id === id))
+      const products = result.productIds.map((id: string) => PRODUCTS.find((p: Product) => p.id === id))
         .filter((p: Product | undefined) => p !== undefined) as Product[];
-      this.messages = next.concat([{ role: 'assistant', content: result.reply }]);
+      this.messages = next.concat([{
+        id: ++this.messageId, role: 'assistant', content: result.reply, products: products,
+        budgetCents: result.budgetCents, budgetMode: result.budgetMode, showOrders: result.showOrders
+      }]);
       this.scroller.scrollEdge(Edge.Bottom);
     } catch (error) { if (generation !== this.generation) { return; } this.error = (error as Error).message || '连接失败，请检查助手服务是否启动'; this.input = text; this.messages = next.slice(0,-1); }
     finally { if (generation === this.generation) { this.busy = false; } }
@@ -79,7 +86,7 @@ export struct AssistantView {
           Blank()
           Button('清空对话', { type: ButtonType.Normal }).fontSize(12).fontColor('#6B5E59')
             .backgroundColor(Color.Transparent).height(40).borderRadius(8).enabled(!this.busy)
-            .onClick(() => { this.messages = []; this.reply = undefined; this.products = []; this.error = ''; })
+            .onClick(() => { this.messages = []; this.error = ''; })
         }.padding({ left: 16, right: 8 }).width('100%')
       }
       Scroll(this.scroller) {
@@ -98,23 +105,24 @@ export struct AssistantView {
               this.suggestion('查订单、了解售后流程', '我想查看订单，并了解如何申请售后')
             }.width('100%').alignItems(HorizontalAlign.Start)
           }
-          ForEach(this.messages, (message: ChatMessage) => {
-            Column({ space: 6 }) {
-              Text(message.role === 'user' ? '我' : '购物助手').fontSize(11).fontColor('#6B5E59')
-              Text(message.content).fontSize(15).lineHeight(24).fontColor('#2B1A17').width('100%')
-            }.alignItems(HorizontalAlign.Start).padding(16).width('100%')
-              .backgroundColor(message.role === 'user' ? '#F9EBED' : Color.White).borderRadius(14)
-          }, (message: ChatMessage, index: number) => String(index))
+          ForEach(this.messages, (message: AssistantMessage) => {
+            Column({ space: 14 }) {
+              Column({ space: 6 }) {
+                Text(message.role === 'user' ? '我' : '购物助手').fontSize(11).fontColor('#6B5E59')
+                Text(message.content).fontSize(15).lineHeight(24).fontColor('#2B1A17').width('100%')
+              }.alignItems(HorizontalAlign.Start).padding(16).width('100%')
+                .backgroundColor(message.role === 'user' ? '#F9EBED' : Color.White).borderRadius(14)
+              ForEach(message.products, (product: Product) => {
+                ProductCard({product:product,onOpen:this.onOpen})
+              }, (product: Product) => product.id)
+              if (message.products.length > 0) {
+                Text('共推荐' + message.products.length + '件商品，合计' + formatPrice(message.products.reduce((sum:number,p:Product)=>sum+p.priceCents,0)) + '元')
+                  .fontSize(14).fontColor('#C8102E')
+              }
+              if (message.showOrders) { Button('查看我的订单 / 售后').backgroundColor('#C8102E').onClick(this.onOrders) }
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }, (message: AssistantMessage) => String(message.id))
           if (this.busy) { Text('正在帮你找好物…').fontSize(13).fontColor('#6B5E59') }
-          ForEach(this.products, (product: Product) => { ProductCard({product:product,onOpen:this.onOpen}) }, (product: Product)=>product.id)
-          if (this.products.length > 0) {
-            Text('推荐商品各1件，合计 ¥ ' + formatPrice(this.products.reduce((sum:number,p:Product)=>sum+p.priceCents,0)))
-              .fontSize(14).fontColor('#C8102E')
-            if (this.reply && this.reply.budgetCents >= 0) {
-              Text((this.reply.budgetMode === 'total' ? '整套预算 ¥ ' : '单件预算 ¥ ') + formatPrice(this.reply.budgetCents)).fontSize(12).fontColor('#6B5E59')
-            }
-          }
-          if (this.reply?.showOrders) { Button('查看我的订单 / 售后').backgroundColor('#C8102E').onClick(this.onOrders) }
           if (this.error) { Text(this.error).fontColor('#C8102E').fontSize(13) }
         }.padding({ left: 20, right: 20, bottom: 20 }).width('100%').alignItems(HorizontalAlign.Start)
       }.align(Alignment.Top).width('100%').layoutWeight(1)
