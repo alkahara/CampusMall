@@ -175,6 +175,8 @@ struct Index {
     this.getUIContext().getPromptAction().showToast({ message: this.cartError || '已加入购物车' });
   }
   @State keyword: string = '';
+  @State searchSort: number = 0;
+  private readonly searchSortLabels: string[] = ['综合', '升序', '降序'];
   @State query: string = '';
   @State selected: number = 0;
   @State detail?: Product = undefined;
@@ -408,14 +410,31 @@ struct Index {
       Navigation(this.paths) {
         Column({ space: 0 }) {
           Column({ space: 0 }) {
-          Search({ value: this.keyword, placeholder: '搜索手机、卫衣、宿舍好物', controller: this.searchController })
-            .id('product-search').height(42).margin({ left: 16, right: 16, top: 6, bottom: 6 })
-            .backgroundColor('#FFFFFF').borderRadius(12).fontColor('#2B1A17').placeholderColor('#6B5E59')
-            .onChange((value: string) => {
-              this.keyword = value; clearTimeout(this.searchTimer);
-              this.searchTimer = setTimeout(() => { this.query = value.trim(); }, 250);
-            })
-            .onSubmit(() => { clearTimeout(this.searchTimer); this.query = this.keyword.trim(); this.searchController.stopEditing(); })
+          Row({ space: 8 }) {
+            Search({ value: this.keyword, placeholder: '搜索手机、卫衣、宿舍好物', controller: this.searchController })
+              .id('product-search').height(42).layoutWeight(1)
+              .backgroundColor('#FFFFFF').borderRadius(12).fontColor('#2B1A17').placeholderColor('#6B5E59')
+              .onChange((value: string) => {
+                this.keyword = value; clearTimeout(this.searchTimer);
+                if (value.trim().length === 0) { this.searchSort = 0; }
+                this.searchTimer = setTimeout(() => { this.query = value.trim(); }, 250);
+              })
+              .onSubmit(() => { clearTimeout(this.searchTimer); this.query = this.keyword.trim(); this.searchController.stopEditing(); })
+            if (this.query.length > 0) {
+              Button() {
+                Row({ space: 3 }) {
+                  Text(this.searchSortLabels[this.searchSort]).fontSize(12).fontColor('#C8102E')
+                  Text('▾').fontSize(10).fontColor('#C8102E')
+                }
+              }.id('search-price-sort').width(66).height(32).padding(0).borderRadius(10)
+                .backgroundColor('#F9EBED').accessibilityText('搜索排序，当前' + this.searchSortLabels[this.searchSort])
+                .bindMenu([
+                  { value: '综合排序', action: () => { this.searchSort = 0; this.searchController.stopEditing(); } },
+                  { value: '价格升序', action: () => { this.searchSort = 1; this.searchController.stopEditing(); } },
+                  { value: '价格降序', action: () => { this.searchSort = 2; this.searchController.stopEditing(); } }
+                ])
+            }
+          }.width('100%').padding({ left: 16, right: 16, top: 6, bottom: 6 })
           Tabs({ barPosition: BarPosition.Start, index: $$this.selected }) {
             ForEach(CATEGORIES, (category: Category, index: number) => {
               TabContent() {
@@ -428,7 +447,7 @@ struct Index {
             .onChange((index: number) => { this.selected = index; this.searchController.stopEditing(); })
             .visibility(this.query.length === 0 ? Visibility.Visible : Visibility.None)
           if (this.query.length > 0) {
-            GoodsList({ categoryId: 'featured', keyword: this.query, onOpen: (product: Product) => {
+            GoodsList({ categoryId: 'featured', keyword: this.query, priceSort: this.searchSort, onOpen: (product: Product) => {
               this.openProduct(product);
             } }).layoutWeight(1)
           }

@@ -3,7 +3,7 @@ import { Category, Product } from '../model/Product';
 export const CATEGORIES: Category[] = [
   {
     "id": "featured",
-    "name": "精选",
+    "name": "推荐",
     "subtitle": "校园生活精选"
   },
   {
