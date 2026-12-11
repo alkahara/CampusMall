@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const ts = require('D:/DevTools/DevEcoStudio/DevEco Studio/tools/ohpm/node_modules/typescript');
+const ts = require(process.env.CAMPUSMALL_TYPESCRIPT || 'D:/DevTools/DevEcoStudio/DevEco Studio/tools/ohpm/node_modules/typescript');
 require.extensions['.ets'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }
 }).outputText, filename);

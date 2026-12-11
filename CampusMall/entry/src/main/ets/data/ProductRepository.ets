@@ -30,10 +30,10 @@ function searchScore(item: Product, keyword: string, aliases: string[]): number 
 
 export class ProductRepository {
   private latency: number;
-  constructor(latency: number = 320) { this.latency = latency; }
-  async query(category: string, keyword: string, offset: number, revision: number): Promise<CatalogPage> {
+  constructor(latency: number = 0) { this.latency = latency; }
+  async query(category: string, keyword: string, offset: number, revision: number, sort: number = 0): Promise<CatalogPage> {
     // 本地异步分页接口，不依赖电商后台。
-    await new Promise<void>((resolve: () => void) => { setTimeout(resolve, this.latency); });
+    if (this.latency > 0) { await new Promise<void>((resolve: () => void) => { setTimeout(resolve, this.latency); }); }
     const normalized = normalize(keyword);
     let ordered: Product[];
     if (normalized.length > 0) {
@@ -45,6 +45,8 @@ export class ProductRepository {
       const shift = filtered.length === 0 ? 0 : (revision * 3) % filtered.length;
       ordered = filtered.slice(shift).concat(filtered.slice(0, shift));
     }
+    if (sort === 1) { ordered.sort((a: Product, b: Product) => a.priceCents - b.priceCents); }
+    if (sort === 2) { ordered.sort((a: Product, b: Product) => b.priceCents - a.priceCents); }
     const items = ordered.slice(offset, offset + PAGE_SIZE);
     return { items: items, total: ordered.length, hasMore: offset + items.length < ordered.length };
   }

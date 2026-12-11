@@ -222,3 +222,20 @@ test('v7 migration failure rolls back the schema and preserves the original revi
   await openDatabase({});
   assert.equal((await f.reviews.list('cup'))[0].orderId, 'paid');
 });
+
+test('upgrades the local version 8 that still has product-level reviews', async t => {
+  const f = fixture(t); await openDatabase({});
+  returnToLegacy(f);
+  f.store.version = 8;
+  user(f, 1);
+  order(f, 'old-purchase', 1, ['bag'], 'completed');
+  oldReview(f, 1, 'bag');
+  await openDatabase({});
+  assert.equal(f.store.version, 8);
+  assert.equal(f.db.prepare('SELECT status FROM orders').get().status, 'paid');
+  assert.equal(f.db.prepare('SELECT paid_at FROM orders').get().paid_at, 1);
+  assert.equal(f.db.prepare('SELECT order_id FROM reviews').get().order_id, 'old-purchase');
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'after_sales'").get().n, 1);
+  await openDatabase({});
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM reviews').get().n, 1);
+});

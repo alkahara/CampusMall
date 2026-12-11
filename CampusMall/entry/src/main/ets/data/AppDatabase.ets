@@ -64,11 +64,27 @@ export async function openDatabase(context: common.UIAbilityContext): Promise<re
       store.version = 6; store.commit();
     } catch (error) { store.rollBack(); throw error as Error; }
   }
-  if (store.version === 6) {
+  // A local preview reused version 8 while still storing product-level reviews.
+  let legacyVersionEight = false;
+  if (store.version === 8) {
+    const columns = await store.querySql("PRAGMA table_info('reviews')");
+    try {
+      let hasProduct = false;
+      let hasOrder = false;
+      while (columns.goToNextRow()) {
+        const name = columns.getString(columns.getColumnIndex('name'));
+        hasProduct = hasProduct || name === 'product_id';
+        hasOrder = hasOrder || name === 'order_id';
+      }
+      legacyVersionEight = hasProduct && !hasOrder;
+    } finally { columns.close(); }
+  }
+  if (store.version === 6 || legacyVersionEight) {
     store.beginTransaction();
     try {
       await store.executeSql(`CREATE TABLE IF NOT EXISTS after_sales (
         order_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL)`);
+      await store.executeSql("UPDATE orders SET status = 'paid' WHERE status IN ('shipped', 'completed')");
       await migrateLegacyAfterSales(store, context);
       store.version = 7; store.commit();
     } catch (error) { store.rollBack(); throw error as Error; }

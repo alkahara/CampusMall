@@ -119,11 +119,32 @@ test('lazy data source notifies exact append indices, reload and listener cleanu
   source.update(PRODUCTS.slice(0, 9));
   assert.deepEqual(events, ['reload', 6, 7, 8]);
   assert.equal(source.totalCount(), 9);
-  assert.equal(source.getData(8).id, PRODUCTS[8].id);
+  assert.equal(source.getData(8).product.id, PRODUCTS[8].id);
   source.update(PRODUCTS.slice(3, 9));
   assert.equal(events.at(-1), 'reload');
   source.unregisterDataChangeListener(listener);
   const before = events.length;
   source.update([]);
   assert.equal(events.length, before);
+});
+
+test('price ordering applies to the whole search before pagination', async () => {
+  const repo = new ProductRepository(0);
+  const low = await repo.query('featured', '手机', 0, 0, 1);
+  const high = await repo.query('featured', '手机', 0, 0, 2);
+  assert.ok(low.items.length > 1);
+  assert.ok(low.items.every((p, i, items) => (!i || items[i - 1].priceCents <= p.priceCents)));
+  assert.ok(high.items.every((p, i, items) => (!i || items[i - 1].priceCents >= p.priceCents)));
+});
+
+test('recommendation data advances beyond one catalogue pass with stable positions', () => {
+  const source = new ProductDataSource();
+  source.setRecommendations(PRODUCTS);
+  const initial = source.totalCount();
+  assert.ok(initial > 0 && initial < PRODUCTS.length);
+  assert.notEqual(source.getData(0).key, source.getData(1).key);
+  while (source.totalCount() <= PRODUCTS.length) source.extendRecommendations();
+  assert.equal(source.getData(0).product.id, PRODUCTS[0].id);
+  assert.notEqual(source.getData(63).product.id, source.getData(64).product.id);
+  assert.equal(new Set(Array.from({ length: 64 }, (_, i) => source.getData(i).product.id)).size, 64);
 });
