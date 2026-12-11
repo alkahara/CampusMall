@@ -38,7 +38,7 @@ function viewFixture(mode, order, initialOrder) {
       async list() { calls.list++; return [order]; }
       async byId(userId, id) { calls.byId++; assert.equal(userId, 1); assert.equal(id, order.id); return order; }
     },
-    AfterSalesRepository: class { async list() { calls.afterSales++; return {}; } }
+    CommerceRepository: class { async refund() { calls.afterSales++; return { status: '', reason: '', response: '' }; } }
   };
   vm.runInNewContext(compile(logic), sandbox);
   const view = new sandbox.exports.OrderRecordsView();
@@ -55,7 +55,7 @@ test('pending detail renders its snapshot immediately and reads only that order'
   assert.equal(f.view.loading, false);
   assert.equal(f.view.ready, false);
   await f.finish();
-  assert.deepEqual(f.calls, { list: 0, byId: 1, afterSales: 0, database: 1 });
+  assert.deepEqual(f.calls, { list: 0, byId: 1, afterSales: 1, database: 1 });
   assert.equal(f.view.ready, true);
   assert.equal(f.view.loading, false);
 });
@@ -66,10 +66,10 @@ test('cashier uses a snapshot but validates its current status without listing o
   const f = viewFixture('payment', latest, old);
   f.view.aboutToAppear(); await f.finish();
   assert.equal(f.view.selected.status, 'paid');
-  assert.deepEqual(f.calls, { list: 0, byId: 1, afterSales: 0, database: 1 });
+  assert.deepEqual(f.calls, { list: 0, byId: 1, afterSales: 1, database: 1 });
 });
 
-test('only paid detail loads after-sales and detaches its refresh callback on removal', async () => {
+test('detail loads refund information and detaches its refresh callback on removal', async () => {
   const order = { id: 'one', status: 'paid', items: [] };
   const f = viewFixture('detail', order, order);
   f.view.aboutToAppear(); await f.finish();
@@ -90,7 +90,7 @@ function repositoryFixture() {
     const matching = orders.filter(row => predicates.conditions.every(([key, value]) => row[key] === value));
     for (const row of matching) Object.assign(row, values);
     return matching.length;
-  }, query: async predicates => {
+  }, querySql: async (sql, args) => { queries.push({ table: 'support_messages', conditions: [['order_id', args[0]]] }); return { goToNextRow: () => false, close() {} }; }, query: async predicates => {
     queries.push(predicates);
     const records = (predicates.table === 'orders' ? orders : lines)
       .filter(row => predicates.conditions.every(([key, value]) => row[key] === value));
@@ -101,12 +101,13 @@ function repositoryFixture() {
   return { repository: new OrderRepository(store), queries };
 }
 
-test('loading one order among 100 uses exactly two scoped queries', async () => {
+test('loading one order among 100 uses only scoped order, item and unread queries', async () => {
   const f = repositoryFixture(); const order = await f.repository.byId(1, 'order-5');
   assert.equal(order.id, 'order-5'); assert.equal(order.items.length, 1);
-  assert.equal(f.queries.length, 2);
+  assert.equal(f.queries.length, 3);
   assert.deepEqual(f.queries[0].conditions, [['user_id', 1], ['id', 'order-5']]);
   assert.deepEqual(f.queries[1].conditions, [['order_id', 'order-5']]);
+  assert.deepEqual(f.queries[2].conditions, [['order_id', 'order-5']]);
 });
 
 test('another account’s order does not load any order items', async () => {
@@ -119,7 +120,7 @@ test('payment status changes still validate and return only the affected order',
   const f = repositoryFixture();
   const order = await f.repository.changeStatus(1, 'order-5', 'paid');
   assert.equal(order.status, 'paid');
-  assert.equal(f.queries.length, 2);
+  assert.equal(f.queries.length, 3);
   await assert.rejects(f.repository.changeStatus(1, 'order-5', 'cancelled'), /状态已变化/);
   await assert.rejects(f.repository.changeStatus(1, 'order-99', 'paid'), /订单不存在/);
 });

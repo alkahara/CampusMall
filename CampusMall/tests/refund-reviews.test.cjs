@@ -10,10 +10,13 @@ require.extensions['.ets'] = (module, filename) => module._compile(ts.transpileM
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 }
 }).outputText, filename);
 let activeStore, legacyNotes, failRead, failMigration;
+const session = { user: undefined };
+class Predicates { constructor(table) { this.table = table; this.conditions = []; this.desc = ''; } equalTo(k,v) { this.conditions.push([k,v]); return this; } orderByDesc(k) { this.desc=k; return this; } }
 const nativeLoad = Module._load;
 Module._load = function (request, ...args) {
+  if (request === '../service/AuthService') return { authService: session };
   if (request === '@kit.ArkData') return {
-    relationalStore: { SecurityLevel: { S1: 1 }, getRdbStore: async () => activeStore },
+    relationalStore: { RdbPredicates: Predicates, SecurityLevel: { S1: 1 }, getRdbStore: async () => activeStore },
     preferences: { getPreferences: async () => ({ get: async (key, fallback) => {
       if (failRead) throw new Error('legacy storage unavailable');
       return legacyNotes[key] ?? fallback;
@@ -33,7 +36,7 @@ function fixture(t) {
     set version(value) { db.exec('PRAGMA user_version = ' + Number(value)); },
     beginTransaction() { db.exec('BEGIN'); }, commit() { db.exec('COMMIT'); }, rollBack() { db.exec('ROLLBACK'); },
     async executeSql(sql, args = []) {
-      if (failMigration && sql.startsWith('INSERT INTO reviews_by_order')) throw new Error('migration copy failed');
+      if (failMigration && sql.startsWith('CREATE TABLE support_messages')) throw new Error('migration copy failed');
       db.prepare(sql).run(...args);
     },
     async querySql(sql, args = []) {
@@ -42,7 +45,15 @@ function fixture(t) {
       let index = -1;
       return { goToNextRow: () => ++index < records.length, getColumnIndex: key => columns.indexOf(key),
         getLong: column => Number(records[index][columns[column]]),
-        getString: column => String(records[index][columns[column]]), close() {} };
+        getString: column => String(records[index][columns[column]]), isColumnNull: column => records[index][columns[column]] == null, close() {} };
+    },
+    async query(predicates) {
+      const where = predicates.conditions.map(([key]) => key + ' = ?').join(' AND ');
+      return this.querySql('SELECT * FROM ' + predicates.table + (where ? ' WHERE ' + where : '') + (predicates.desc ? ' ORDER BY ' + predicates.desc + ' DESC' : ''), predicates.conditions.map(([, value]) => value));
+    },
+    async update(values, predicates) {
+      return db.prepare('UPDATE ' + predicates.table + ' SET ' + Object.keys(values).map(key => key + ' = ?').join(',') + ' WHERE ' + predicates.conditions.map(([key]) => key + ' = ?').join(' AND '))
+        .run(...Object.values(values), ...predicates.conditions.map(([, value]) => value)).changes;
     },
     async insert(table, record) {
       const columns = Object.keys(record);
@@ -73,152 +84,145 @@ function savedReview(f, userId, orderId, product) {
   f.db.prepare('INSERT INTO reviews(order_id,user_id,product_id,rating,content,created_at) VALUES (?,?,?,?,?,?)')
     .run(orderId, userId, product, 5, '原来的评价', 1);
 }
-function returnToLegacy(f, version = 6) {
-  f.db.exec(`DROP TRIGGER after_sales_delete_reviews; DROP TRIGGER reviews_validate_order; DROP TABLE reviews;
-    CREATE TABLE reviews(user_id INTEGER NOT NULL,product_id TEXT NOT NULL,rating INTEGER NOT NULL,
-      content TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(user_id,product_id));`);
-  if (version === 6) f.db.exec('DROP TABLE after_sales;');
+
+const { CommerceRepository } = require('../entry/src/main/ets/data/CommerceRepository.ets');
+const { OrderRepository } = require('../entry/src/main/ets/data/OrderRepository.ets');
+const { BudgetRepository } = require('../entry/src/main/ets/data/BudgetRepository.ets');
+const { UserRepository } = require('../entry/src/main/ets/data/UserRepository.ets');
+async function setup(t) {
+  const f = fixture(t); await openDatabase({}); user(f,1); user(f,2); user(f,3);
+  f.db.exec("UPDATE users SET role = 'merchant' WHERE id = 3");
+  f.commerce = new CommerceRepository(f.store); f.orders = new OrderRepository(f.store); f.budget = new BudgetRepository(f.store);
+  session.user = { id:1, role:'customer' }; return f;
+}
+function legacyDatabase(f, version = 8) {
+  f.db.exec(`DROP TRIGGER reviews_validate_order; DROP TABLE support_messages;
+    ALTER TABLE users DROP COLUMN role;
+    ALTER TABLE orders DROP COLUMN carrier; ALTER TABLE orders DROP COLUMN tracking_number;
+    ALTER TABLE orders DROP COLUMN shipped_at; ALTER TABLE orders DROP COLUMN completed_at;
+    ALTER TABLE after_sales DROP COLUMN status; ALTER TABLE after_sales DROP COLUMN response; ALTER TABLE after_sales DROP COLUMN handled_at;
+    CREATE TRIGGER after_sales_delete_reviews AFTER INSERT ON after_sales BEGIN DELETE FROM reviews WHERE order_id = NEW.order_id; END;`);
+  if (version < 8) {
+    f.db.exec('DROP TRIGGER after_sales_delete_reviews');
+    f.db.exec(`DROP TABLE reviews; CREATE TABLE reviews(user_id INTEGER NOT NULL,product_id TEXT NOT NULL,rating INTEGER NOT NULL,content TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(user_id,product_id));`);
+  }
+  if (version === 6) f.db.exec('DROP TABLE after_sales');
   f.store.version = version;
 }
-
-test('refund removes only the selected order’s reviews, preserving other purchases', async t => {
-  const f = fixture(t); await openDatabase({});
-  user(f, 1); user(f, 2);
-  order(f, 'refund', 1, ['bag', 'cup']); order(f, 'keep', 1, ['bag', 'book']); order(f, 'other-user', 2, ['bag']);
-  savedReview(f, 1, 'refund', 'bag'); savedReview(f, 1, 'refund', 'cup');
-  savedReview(f, 1, 'keep', 'bag'); savedReview(f, 1, 'keep', 'book'); savedReview(f, 2, 'other-user', 'bag');
-  await f.afterSales.submit(1, 'refund', '商品质量问题：申请退款');
-  assert.deepEqual(f.db.prepare('SELECT order_id,product_id FROM reviews ORDER BY order_id,product_id').all()
-    .map(r => [r.order_id, r.product_id]), [['keep', 'bag'], ['keep', 'book'], ['other-user', 'bag']]);
-  assert.equal(await f.reviews.canReview(1, 'refund', 'bag'), false);
-  assert.equal(await f.reviews.canReview(1, 'refund', 'cup'), false);
-  assert.equal(await f.reviews.canReview(1, 'keep', 'bag'), true);
-  assert.equal(await f.reviews.canReview(2, 'other-user', 'bag'), true);
-  assert.equal((await f.reviews.list('bag')).length, 2);
-  assert.equal(f.db.prepare('SELECT status FROM orders WHERE id = ?').get('refund').status, 'paid');
+test('fresh database and repeated opens keep version 9 and all tables', async t => {
+  const f=await setup(t); await openDatabase({}); assert.equal(f.store.version,9);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM users').get().n,3);
 });
-
-test('refund blocks a stale submission but permits a different paid order for the same product', async t => {
-  const f = fixture(t); await openDatabase({}); user(f, 1);
-  order(f, 'refund', 1, ['cup']); order(f, 'another-paid-order', 1, ['cup']);
-  assert.equal(await f.reviews.canReview(1, 'refund', 'cup'), true);
-  await f.afterSales.submit(1, 'refund', '商品质量问题：申请退款');
-  await assert.rejects(f.reviews.add(1, 'refund', 'cup', 5, '不能再评价'), /退款/);
-  await assert.rejects(f.store.insert('reviews', { order_id: 'refund', user_id: 1, product_id: 'cup', rating: 5, content: '迟到的提交', created_at: 2 }), /退款/);
-  await f.reviews.add(1, 'another-paid-order', 'cup', 4, '另一单的评价');
-  assert.equal((await f.reviews.list('cup')).length, 1);
-  assert.equal((await f.reviews.list('cup'))[0].orderId, 'another-paid-order');
+test('purchase lifecycle, account isolation and receipt-gated reviews', async t => {
+  const f=await setup(t); order(f,'flow',1,['cup'],'pending');
+  await assert.rejects(f.orders.changeStatus(2,'flow','paid'), /不存在/);
+  await assert.rejects(f.orders.changeStatus(1,'flow','completed'), /状态/);
+  await f.orders.changeStatus(1,'flow','paid');
+  assert.equal(await f.reviews.canReview(1,'flow','cup'),false);
+  await assert.rejects(f.commerce.ship('flow','快递','TRACK001'), /商家/);
+  session.user={id:3,role:'merchant'};
+  await f.commerce.ship('flow','快递','TRACK001');
+  const shipped=await f.orders.byId(1,'flow'); assert.equal(shipped.status,'shipped'); assert.equal(shipped.trackingNumber,'TRACK001');
+  session.user={id:1,role:'customer'};
+  await f.orders.changeStatus(1,'flow','completed');
+  const completed=await f.orders.byId(1,'flow'); const time=completed.completedAt;
+  await f.orders.changeStatus(1,'flow','completed'); assert.equal((await f.orders.byId(1,'flow')).completedAt,time);
+  assert.equal(completed.hasUnreviewed,true);
+  await f.reviews.add(1,'flow','cup',5,'确认收到商品');
+  assert.equal((await f.orders.byId(1,'flow')).hasUnreviewed,false);
+  await assert.rejects(f.reviews.add(1,'flow','cup',5,'重复评价'), /已经评价/);
+  assert.equal(await f.reviews.canReview(2,'flow','cup'),false);
 });
-
-test('repeat purchases permit separate reviews but each order item can be reviewed only once', async t => {
-  const f = fixture(t); await openDatabase({}); user(f, 1);
-  order(f, 'first', 1, ['cup', 'bag']); order(f, 'second', 1, ['cup']);
-  await f.reviews.add(1, 'first', 'cup', 4, '第一次购买');
-  await f.reviews.add(1, 'second', 'cup', 5, '第二次购买');
-  await f.reviews.add(1, 'first', 'bag', 3, '同单另一件商品');
-  assert.deepEqual((await f.reviews.list('cup')).map(r => r.orderId).sort(), ['first', 'second']);
-  await assert.rejects(f.reviews.add(1, 'first', 'cup', 5, '重复评价'), /已经评价/);
-  await assert.rejects(f.store.insert('reviews', { order_id: 'first', user_id: 1, product_id: 'cup', rating: 5, content: '同时提交', created_at: 2 }), /UNIQUE/);
+test('refund pending blocks shipment; rejection and resubmission then approval adjust original spend once', async t => {
+  const f=await setup(t); order(f,'refund',1,['cup']);
+  assert.equal(await f.budget.spend(1,0,2),100);
+  await f.commerce.requestRefund('refund','买错商品希望退款');
+  session.user={id:3,role:'merchant'};
+  await assert.rejects(f.commerce.ship('refund','快递','TRACK001'), /退款/);
+  await assert.rejects(f.commerce.resolve('refund',false,''), /原因/);
+  await f.commerce.resolve('refund',false,'请补充说明');
+  assert.equal((await f.commerce.refund('refund')).status,'rejected');
+  assert.equal(await f.budget.spend(1,0,2),100);
+  session.user={id:1,role:'customer'};
+  await f.commerce.requestRefund('refund','重新说明退款原因');
+  session.user={id:3,role:'merchant'};
+  await f.commerce.resolve('refund',true,'同意退款');
+  assert.equal((await f.orders.byId(1,'refund')).status,'refunded');
+  assert.equal(await f.budget.spend(1,0,2),0);
+  await assert.rejects(f.commerce.resolve('refund',true,''), /状态/);
+  assert.equal(await f.budget.spend(1,0,2),0);
 });
-
-test('reviews must belong to the exact paid order, account and product', async t => {
-  const f = fixture(t); await openDatabase({}); user(f, 1); user(f, 2);
-  order(f, 'paid', 1, ['cup']); order(f, 'pending', 1, ['cup'], 'pending'); order(f, 'cancelled', 1, ['cup'], 'cancelled');
-  for (const [userId, id, product] of [[2, 'paid', 'cup'], [1, 'pending', 'cup'], [1, 'cancelled', 'cup'], [1, 'missing', 'cup'], [1, 'paid', 'bag']]) {
-    assert.equal(await f.reviews.canReview(userId, id, product), false);
-    await assert.rejects(f.reviews.add(userId, id, product, 5, '不允许的评价'), /已支付/);
-    await assert.rejects(f.store.insert('reviews', { order_id: id, user_id: userId, product_id: product, rating: 5, content: '不允许的评价', created_at: 2 }), /已支付/);
+test('shipped and completed consumption remains counted, refunded and cancelled excluded', async t => {
+  const f=await setup(t);
+  for(const status of ['paid','shipped','completed','refunded','pending','cancelled']) order(f,status,1,['cup'],status);
+  assert.equal(await f.budget.spend(1,0,2),300);
+  const history=await f.budget.history(1,new Date(1970,0,15)); assert.equal(history.spent,300);
+});
+test('refund access and lifecycle validation reject other users and terminal orders', async t => {
+  const f=await setup(t); order(f,'other',2,['cup']);
+  await assert.rejects(f.commerce.requestRefund('other','申请退款原因'), /无权/);
+  for (const status of ['pending','shipped','completed','cancelled','refunded']) {
+    order(f,status,1,['cup'],status);
+    await assert.rejects(f.commerce.requestRefund(status,'申请退款原因'), /不能/);
+  }
+  order(f,'paid',1,['cup']); await assert.rejects(f.commerce.requestRefund('paid','短'), /5/);
+  await assert.rejects(f.commerce.resolve('paid',true,''), /商家/);
+});
+test('failed refund update rolls back both request and order', async t => {
+  const f=await setup(t); order(f,'atomic',1,['cup']); await f.commerce.requestRefund('atomic','请求退款请审核');
+  f.db.exec("CREATE TRIGGER reject_refund BEFORE UPDATE ON orders WHEN NEW.status = 'refunded' BEGIN SELECT RAISE(ABORT,'forced failure'); END");
+  session.user={id:3,role:'merchant'}; await assert.rejects(f.commerce.resolve('atomic',true,''), /forced failure/);
+  assert.equal((await f.commerce.refund('atomic')).status,'pending'); assert.equal((await f.orders.byId(1,'atomic')).status,'paid');
+});
+test('order messages persist, enforce access, track unread and mark only the other side read', async t => {
+  const f=await setup(t); order(f,'chat',1,['cup']);
+  await f.commerce.send('chat','什么时候发货？');
+  session.user={id:2,role:'customer'}; await assert.rejects(f.commerce.messages('chat'), /无权/);
+  await assert.rejects(f.commerce.send('chat','冒用订单'), /无权/);
+  session.user={id:3,role:'merchant'};
+  assert.equal((await f.commerce.orders())[0].unread,1);
+  assert.equal((await f.commerce.messages('chat'))[0].body,'什么时候发货？');
+  assert.equal((await f.commerce.orders())[0].unread,0);
+  await f.commerce.send('chat','今天为您发货');
+  assert.equal((await f.orders.byId(1,'chat')).unreadSupport,1);
+  session.user={id:1,role:'customer'};
+  assert.equal((await new CommerceRepository(f.store).messages('chat')).length,2);
+  assert.equal((await f.orders.byId(1,'chat')).unreadSupport,0);
+  await assert.rejects(f.commerce.send('chat',' '), /500/); await assert.rejects(f.commerce.send('chat','字'.repeat(501)), /500/);
+});
+test('merchant identity comes from stored role, not the supplied session label', async t => {
+  const f=await setup(t); session.user={id:1,role:'merchant'}; await assert.rejects(f.commerce.orders(), /商家/);
+});
+test('v8 migration preserves users, paid orders, reviews and pending refunds', async t => {
+  const f=await setup(t); legacyDatabase(f);
+  order(f,'reviewed',1,['cup']); order(f,'waiting',1,['bag']); order(f,'request',2,['cup']);
+  savedReview(f,1,'reviewed','cup'); await f.afterSales.submit(2,'request','原有退款申请');
+  await openDatabase({}); assert.equal(f.store.version,9);
+  assert.equal((await f.orders.byId(1,'reviewed')).status,'completed');
+  assert.equal((await f.orders.byId(1,'waiting')).status,'paid');
+  assert.equal((await f.reviews.list('cup')).length,1);
+  session.user={id:2,role:'customer'}; assert.equal((await f.commerce.refund('request')).status,'pending');
+  await openDatabase({}); assert.equal((await f.reviews.list('cup')).length,1);
+});
+test('v8 migration failure rolls back schema and retries without data loss', async t => {
+  const f=await setup(t); legacyDatabase(f); order(f,'keep',1,['cup']);
+  failMigration=true; await assert.rejects(openDatabase({}), /migration copy failed/); assert.equal(f.store.version,8);
+  assert.equal(f.db.prepare("SELECT COUNT(*) n FROM pragma_table_info('users') WHERE name='role'").get().n,0);
+  failMigration=false; await openDatabase({}); assert.equal(f.store.version,9); assert.equal((await f.orders.byId(1,'keep')).status,'paid');
+});
+test('v6 legacy refund import and v7 review migration remain compatible', async t => {
+  for(const version of [6,7]) {
+    const f=fixture(t); await openDatabase({}); legacyDatabase(f,version); user(f,1);
+    order(f,'reviewed',1,['cup']); order(f,'refund',1,['bag']); oldReview(f,1,'cup');
+    if(version===6) legacyNotes={'user_1':JSON.stringify({refund:'原来保留的退款申请'})};
+    else await f.afterSales.submit(1,'refund','原来保留的退款申请');
+    await openDatabase({}); assert.equal(f.store.version,9); assert.equal((await f.reviews.list('cup'))[0].orderId,'reviewed');
+    assert.equal((await new OrderRepository(f.store).byId(1,'reviewed')).status,'completed');
+    assert.equal(f.db.prepare("SELECT status FROM after_sales WHERE order_id='refund'").get().status,'pending');
   }
 });
-
-test('unpaid, cancelled and another account’s orders cannot be refunded', async t => {
-  const f = fixture(t); await openDatabase({}); user(f, 1); user(f, 2);
-  order(f, 'paid', 1, ['bag']); order(f, 'pending', 1, ['cup'], 'pending'); order(f, 'cancelled', 1, ['book'], 'cancelled');
-  savedReview(f, 1, 'paid', 'bag');
-  for (const [userId, id] of [[2, 'paid'], [1, 'pending'], [1, 'cancelled'], [1, 'missing']]) {
-    await assert.rejects(f.afterSales.submit(userId, id, '商品质量问题：申请退款'), /已支付/);
-  }
-  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM after_sales').get().n, 0);
-  assert.equal((await f.reviews.list('bag')).length, 1);
-});
-
-test('refund request is idempotent and survives reopening', async t => {
-  const f = fixture(t); await openDatabase({}); user(f, 1); order(f, 'paid', 1, ['cup']);
-  await f.afterSales.submit(1, 'paid', '商品质量问题：第一次申请');
-  await f.afterSales.submit(1, 'paid', '其他问题：重复点击');
-  await openDatabase({});
-  assert.deepEqual(await new AfterSalesRepository(f.store).list(1), { paid: '商品质量问题：第一次申请' });
-  assert.equal(await f.reviews.canReview(1, 'paid', 'cup'), false);
-});
-
-test('failed review removal rolls back the refund request too', async t => {
-  const f = fixture(t); await openDatabase({}); user(f, 1); order(f, 'paid', 1, ['cup']); savedReview(f, 1, 'paid', 'cup');
-  f.db.exec("CREATE TRIGGER simulate_delete_failure BEFORE DELETE ON reviews BEGIN SELECT RAISE(ABORT, 'delete failed'); END;");
-  await assert.rejects(f.afterSales.submit(1, 'paid', '商品质量问题：申请退款'), /delete failed/);
-  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM after_sales').get().n, 0);
-  assert.equal((await f.reviews.list('cup')).length, 1);
-  assert.equal(await f.reviews.canReview(1, 'paid', 'cup'), true);
-});
-
-test('v6 upgrade imports legacy requests for every account and removes matching reviews', async t => {
-  const f = fixture(t); await openDatabase({}); returnToLegacy(f);
-  user(f, 1); user(f, 2);
-  order(f, 'old-1', 1, ['bag']); order(f, 'old-2', 2, ['cup']); order(f, 'keep', 2, ['bag']); order(f, 'pending', 1, ['book'], 'pending');
-  oldReview(f, 1, 'bag'); oldReview(f, 2, 'cup'); oldReview(f, 2, 'bag');
-  legacyNotes = {
-    user_1: JSON.stringify({ 'old-1': '原有申请一', 'old-2': '不属于这个账号', pending: '不能迁移未支付订单' }),
-    user_2: JSON.stringify({ 'old-2': '原有申请二' })
-  };
-  await openDatabase({});
-  assert.equal(f.store.version, 8);
-  assert.deepEqual(await f.afterSales.list(1), { 'old-1': '原有申请一' });
-  assert.deepEqual(await f.afterSales.list(2), { 'old-2': '原有申请二' });
-  assert.equal((await f.reviews.list('bag')).length, 1);
-  assert.equal((await f.reviews.list('bag'))[0].userId, 2);
-  assert.equal((await f.reviews.list('bag'))[0].orderId, 'keep');
-  assert.equal((await f.reviews.list('cup')).length, 0);
-  await openDatabase({});
-  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM after_sales').get().n, 2);
-});
-
-test('failed migration preserves v6 data and retries successfully', async t => {
-  const f = fixture(t); await openDatabase({}); returnToLegacy(f);
-  user(f, 1); order(f, 'old', 1, ['cup']); oldReview(f, 1, 'cup');
-  legacyNotes = { user_1: JSON.stringify({ old: '原有退款申请' }) }; failRead = true;
-  await assert.rejects(openDatabase({}), /legacy storage/);
-  assert.equal(f.store.version, 6);
-  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM reviews').get().n, 1);
-  failRead = false;
-  await openDatabase({});
-  assert.equal(f.store.version, 8);
-  assert.equal((await f.reviews.list('cup')).length, 0);
-});
-
-test('v7 reviews migrate to one latest non-refunded paid purchase and leave other orders reviewable', async t => {
-  const f = fixture(t); await openDatabase({}); returnToLegacy(f, 7); user(f, 1); user(f, 2);
-  order(f, 'earlier', 1, ['cup']); order(f, 'latest', 1, ['cup']); order(f, 'refunded', 1, ['cup']);
-  order(f, 'other-user', 2, ['cup']); order(f, 'pending', 1, ['bag'], 'pending');
-  f.db.exec("UPDATE orders SET created_at=10 WHERE id='earlier'; UPDATE orders SET created_at=20 WHERE id='latest'; UPDATE orders SET created_at=30 WHERE id='refunded';");
-  await f.afterSales.submit(1, 'refunded', '商品质量问题：申请退款');
-  oldReview(f, 1, 'cup'); oldReview(f, 2, 'cup'); oldReview(f, 1, 'bag');
-  await openDatabase({});
-  assert.equal(f.store.version, 8);
-  assert.deepEqual((await f.reviews.list('cup')).map(r => [r.userId, r.orderId]).sort(), [[1, 'latest'], [2, 'other-user']]);
-  assert.equal((await f.reviews.list('bag')).length, 0);
-  await f.reviews.add(1, 'earlier', 'cup', 4, '另一笔购买的评价');
-  assert.equal((await f.reviews.list('cup')).length, 3);
-  await openDatabase({});
-  assert.equal((await f.reviews.list('cup')).length, 3);
-});
-
-test('v7 migration failure rolls back the schema and preserves the original review', async t => {
-  const f = fixture(t); await openDatabase({}); returnToLegacy(f, 7); user(f, 1);
-  order(f, 'paid', 1, ['cup']); oldReview(f, 1, 'cup'); failMigration = true;
-  await assert.rejects(openDatabase({}), /migration copy failed/);
-  assert.equal(f.store.version, 7);
-  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM reviews').get().n, 1);
-  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='reviews_by_order'").get().n, 0);
-  failMigration = false;
-  await openDatabase({});
-  assert.equal((await f.reviews.list('cup'))[0].orderId, 'paid');
+test('user repository persists merchant identity with the initial insert', async t => {
+  const f=await setup(t); const users=new UserRepository(f.store);
+  await users.add('merchant4','商家','salt','hash',100000,'merchant');
+  const stored=f.db.prepare("SELECT role,password_hash FROM users WHERE account='merchant4'").get(); assert.equal(stored.role,'merchant'); assert.equal(stored.password_hash,'hash');
 });

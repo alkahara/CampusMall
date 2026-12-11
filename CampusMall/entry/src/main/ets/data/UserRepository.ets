@@ -9,7 +9,7 @@ export class UserRepository {
     try {
       if (!rows.goToFirstRow()) { return undefined; }
       return {
-        user: { id: rows.getLong(rows.getColumnIndex('id')),
+        user: { role: rows.getString(rows.getColumnIndex('role')), shopId: rows.getString(rows.getColumnIndex('shop_id')), id: rows.getLong(rows.getColumnIndex('id')),
           account: rows.getString(rows.getColumnIndex('account')),
           nickname: rows.getString(rows.getColumnIndex('nickname')) },
         salt: rows.getString(rows.getColumnIndex('salt')),
@@ -24,8 +24,8 @@ export class UserRepository {
   async byId(id: number): Promise<User | undefined> {
     return (await this.find(new relationalStore.RdbPredicates('users').equalTo('id', id)))?.user;
   }
-  async add(account: string, nickname: string, salt: string, passwordHash: string, iterations: number): Promise<void> {
+  async add(account: string, nickname: string, salt: string, passwordHash: string, iterations: number, role: string = 'customer', shopId: string = ''): Promise<void> {
     await this.store.insert('users', { account: account.trim().toLowerCase(), nickname: nickname.trim(),
-      salt: salt, password_hash: passwordHash, iterations: iterations, created_at: Date.now() });
+      role: role, shop_id: shopId, salt: salt, password_hash: passwordHash, iterations: iterations, created_at: Date.now() });
   }
 }

@@ -15,7 +15,6 @@ export struct BudgetView {
   @State input: string = '';
   @State months: MonthSpend[] = [];
   @State days: MonthSpend[] = [];
-  @State expanded: boolean = false;
   @State busy: boolean = false;
   @State error: string = '';
   aboutToAppear(): void { this.page.refresh = () => { this.load(); }; this.load(); }
@@ -51,24 +50,24 @@ export struct BudgetView {
       ForEach(this.months, (month: MonthSpend) => {
         Column({ space: 8 }) {
           Text(formatPrice(month.amount)).fontSize(10).fontColor('#6B5E59')
-          Column().width(26).height(Math.max(3, month.amount / Math.max(1, ...this.months.map((m: MonthSpend) => m.amount)) * (this.expanded ? 220 : 110)))
+          Column().width(26).height(Math.max(3, month.amount / Math.max(1, ...this.months.map((m: MonthSpend) => m.amount)) * 110))
             .backgroundColor('#C8102E').borderRadius(4)
           Text(month.label.slice(5) + '月').fontSize(11).fontColor('#6B5E59')
         }.layoutWeight(1).onClick(() => { this.getUIContext().getPromptAction().showToast({ message: month.label + ' 支出 ¥' + formatPrice(month.amount) }); })
       }, (month: MonthSpend) => month.label)
-    }.height(this.expanded ? 280 : 170).alignItems(VerticalAlign.Bottom).width('100%')
+    }.height(170).alignItems(VerticalAlign.Bottom).width('100%')
     Text('本月累计支出趋势').fontSize(16).fontColor('#2B1A17')
     if (this.budget > 0) { Text('预算参考线 ¥' + formatPrice(this.budget)).fontSize(11).fontColor('#6B5E59') }
 
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.budget > 0) {
-        Line().startPoint([0, (this.expanded ? 220 : 130) - this.budget / Math.max(1, this.budget, this.spent) * (this.expanded ? 210 : 120)])
-          .endPoint([280, (this.expanded ? 220 : 130) - this.budget / Math.max(1, this.budget, this.spent) * (this.expanded ? 210 : 120)])
-          .width(300).height(this.expanded ? 240 : 150).stroke('#8A7470').strokeWidth(1).strokeDashArray([4, 4])
+        Line().startPoint([0, 130 - this.budget / Math.max(1, this.budget, this.spent) * 120])
+          .endPoint([280, 130 - this.budget / Math.max(1, this.budget, this.spent) * 120])
+          .width(300).height(150).stroke('#8A7470').strokeWidth(1).strokeDashArray([4, 4])
       }
-      Polyline().points(this.days.map((day: MonthSpend, index: number) => [index * (280 / Math.max(1, this.days.length - 1)), (this.expanded ? 220 : 130) - day.amount / Math.max(1, this.budget, this.spent) * (this.expanded ? 210 : 120)]))
-        .width(300).height(this.expanded ? 240 : 150).stroke('#C8102E').strokeWidth(2).fill(Color.Transparent)
-    }.width(300).height(this.expanded ? 240 : 150)
+      Polyline().points(this.days.map((day: MonthSpend, index: number) => [index * (280 / Math.max(1, this.days.length - 1)), 130 - day.amount / Math.max(1, this.budget, this.spent) * 120]))
+        .width(300).height(150).stroke('#C8102E').strokeWidth(2).fill(Color.Transparent)
+    }.width(300).height(150)
     Row() {
       Text('1日').fontSize(11).fontColor('#6B5E59')
       Blank()
@@ -86,8 +85,9 @@ export struct BudgetView {
         Button('保存预算').backgroundColor('#C8102E').enabled(!this.busy).onClick(() => { this.save(); })
         Text('已消费 ¥' + formatPrice(this.spent)).fontSize(20).fontColor('#2B1A17')
         Text(this.budget > 0 ? (this.spent > this.budget ? '已超预算 ¥' : '剩余可用 ¥') + formatPrice(Math.abs(this.budget - this.spent)) : '尚未设置预算')
-          .fontSize(24).fontWeight(FontWeight.Bold).fontColor('#C8102E')
-        if (this.budget > 0) { Progress({ value: Math.min(100, this.spent / this.budget * 100), total: 100 }).color('#C8102E').width('100%') }
+          .fontSize(24).fontWeight(FontWeight.Bold)
+          .fontColor(this.budget <= 0 ? '#6B5E59' : (this.spent > this.budget ? '#C8102E' : '#27805B'))
+        if (this.budget > 0) { Progress({ value: Math.min(100, this.spent / this.budget * 100), total: 100 }).color(this.spent > this.budget ? '#C8102E' : '#27805B').width('100%') }
         if (this.previous > 0) {
           Text() {
             Span('本月累计比上月整月' + (this.spent <= this.previous ? '少花 ' : '多花 ')).fontColor('#6B5E59')
@@ -98,7 +98,6 @@ export struct BudgetView {
         } else {
           Text('暂无上月对比数据').fontSize(14).fontColor('#6B5E59')
         }
-        Button(this.expanded ? '收起图表' : '放大图表').backgroundColor('#F9EBED').fontColor('#C8102E').onClick(() => { this.expanded = !this.expanded; })
         this.charts()
         Text('仅统计本应用内的模拟消费。新月份沿用最近预算，余额不结转。旧订单缺少付款时间，不计入图表。').fontSize(12).fontColor('#6B5E59')
         if (this.error) { Text(this.error).fontColor('#C8102E'); Button('重试').onClick(() => { this.load(); }) }

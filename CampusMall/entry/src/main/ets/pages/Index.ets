@@ -1,3 +1,4 @@
+import { MerchantView } from '../view/MerchantView';
 import { ThinkLaterView } from '../view/ThinkLaterView';
 import { BudgetCard } from '../view/BudgetCard';
 import { BudgetView } from '../view/BudgetView';
@@ -69,7 +70,7 @@ struct Index {
   private async logout(): Promise<void> {
     if (this.signingOut) { return; }
     this.signingOut = true; this.sessionError = '';
-    try { await authService.logout(); this.user = undefined; this.detailRequest++; this.cartRequest++; this.cartItems = []; this.cartError = ''; }
+    try { await authService.logout(); this.navigator.clear(); this.user = undefined; this.detailRequest++; this.cartRequest++; this.cartItems = []; this.cartError = ''; }
     catch { this.sessionError = '退出失败，请重试'; }
     finally { this.signingOut = false; }
   }
@@ -212,7 +213,7 @@ struct Index {
   navigationTitle() {
     Row({ space: 10 }) {
       Image($rawfile('icons/brand.svg')).width(34).height(34)
-      Text(this.section === 0 ? '校园好物' : (this.section === 1 ? '购物车' : (this.section === 3 ? '校园购物助手' : '我的'))).fontSize(24).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
+      Text(this.section === 0 ? '悦集' : (this.section === 1 ? '购物车' : (this.section === 3 ? '悦集购物助手' : '我的'))).fontSize(24).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
       Blank()
     }.width('100%').padding({ left: 4, right: 16 })
   }
@@ -285,7 +286,8 @@ struct Index {
     } else if (name === 'auth') {
       NavDestination() {
         AuthView({ onSuccess: (user: User) => {
-          this.detailRequest++; this.user = user; this.cartItems = []; this.refreshCart(); this.navigator.pop('auth'); this.restoreDetail();
+          this.detailRequest++; this.user = user; this.cartItems = []; this.refreshCart(); this.navigator.pop('auth');
+          if (user.role === 'merchant') { this.navigator.clear(); this.pendingProduct = undefined; this.detail = undefined; } else { this.restoreDetail(); }
         } })
       }.title('账号登录').backgroundColor('#FAF7F2')
         .onBackPressed(() => { this.navigator.pop('auth'); this.restoreDetail(); return true; })
@@ -318,7 +320,7 @@ struct Index {
             .fontSize(24).fontWeight(FontWeight.Bold).fontColor('#2B1A17').maxLines(2)
           Text(this.user ? '账号：' + this.user.account : '登录后开启你的校园购物之旅')
             .fontSize(13).fontColor('#6B5E59')
-          if (this.user) { Text('校园好物，随心挑选').fontSize(12).fontColor('#C8102E') }
+          if (this.user) { Text('悦集，随心挑选').fontSize(12).fontColor('#C8102E') }
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       }.padding(20).width('100%').backgroundColor('#F9EBED').borderRadius(18)
       if (!this.ready && this.sessionError.length === 0) { Text('正在读取本地数据…').fontColor('#6B5E59') }
@@ -338,8 +340,9 @@ struct Index {
           Divider().color('#F3ECE7')
           Row() {
             this.orderShortcut('待支付', 'pending', 'pending')
-            this.orderShortcut('已支付', 'paid', 'paid')
-            this.orderShortcut('已取消', 'cancelled', 'cancelled')
+            this.orderShortcut('待发货', 'paid', 'paid')
+            this.orderShortcut('待收货', 'shipped', 'paid')
+            this.orderShortcut('待评价', 'unreviewed', 'paid')
           }.width('100%')
         }.width('100%').backgroundColor(Color.White).borderRadius(16)
         Column() {
@@ -378,7 +381,6 @@ struct Index {
               secondaryButton: { value: '退出', action: () => { this.logout(); } } });
           })
       } else { this.loginButton() }
-      Text('本地演示 · 数据保存在当前设备').fontSize(11).fontColor('#6B5E59').padding({ top: 4, bottom: 12 })
     }.width('100%')
   }
   @Builder
@@ -400,6 +402,9 @@ struct Index {
   }
   build() {
     Stack() {
+      if (this.user?.role === 'merchant') {
+        MerchantView({ userId: this.user.id, onLogout: () => { this.logout(); } })
+      } else {
       Navigation(this.paths) {
         Column({ space: 0 }) {
           Column({ space: 0 }) {
@@ -471,12 +476,14 @@ struct Index {
       if (this.detail !== undefined) {
         ProductDetail({ userId: this.user?.id || 0, product: this.detail, initialQuantity: this.detailQuantity, busy: this.cartBusy,
           favorite: this.favorite, favoriteBusy: this.favoriteBusy,
+          onOpenProduct: (product: Product) => { this.openProduct(product); },
           onFavorite: (quantity: number) => { this.toggleFavorite(quantity); },
           onClose: () => { this.closeProduct(); },
           onCart: () => { this.goShopping(1); },
           onConsiderationChanged: () => { this.navigator.changed('think-later'); },
           onBuy: (product: Product, quantity: number) => { this.buyNow(product, quantity); },
           onAdd: (product: Product, quantity: number) => { this.addToCart(product, quantity); } })
+      }
       }
     }.width('100%').height('100%').backgroundColor('#FAF7F2')
   }

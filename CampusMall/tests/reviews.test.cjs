@@ -22,11 +22,11 @@ function fixture() {
   };
   return { repo: new ReviewRepository(store), reviews, paid };
 }
-test('only the paid account and product may be reviewed', async () => {
+test('only the completed account and product may be reviewed', async () => {
   const f = fixture(); f.paid.add('1:order-1:cup');
   assert.equal(await f.repo.canReview(0, 'order-1', 'cup'), false);
-  await assert.rejects(f.repo.add(2, 'order-1', 'cup', 5, '好用'), /支付/);
-  await assert.rejects(f.repo.add(1, 'order-1', 'shirt', 5, '好用'), /支付/);
+  await assert.rejects(f.repo.add(2, 'order-1', 'cup', 5, '好用'), /完成/);
+  await assert.rejects(f.repo.add(1, 'order-1', 'shirt', 5, '好用'), /完成/);
   assert.equal(f.reviews.length, 0);
 });
 test('reject invalid ratings and empty or oversized text', async () => {

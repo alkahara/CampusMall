@@ -14,10 +14,10 @@ let failFlush = false, failInitialization = false;
 class Users {
   async byAccount(account) { return records.get(account.trim().toLowerCase()); }
   async byId(id) { return [...records.values()].find(r => r.user.id === id)?.user; }
-  async add(account, nickname, salt, passwordHash, iterations) {
+  async add(account, nickname, salt, passwordHash, iterations, role = 'customer') {
     account = account.trim().toLowerCase();
     if (records.has(account)) throw new Error('unique');
-    records.set(account, { user: { id: records.size + 1, account, nickname: nickname.trim() }, salt, passwordHash, iterations });
+    records.set(account, { user: { id: records.size + 1, account, nickname: nickname.trim(), role }, salt, passwordHash, iterations });
   }
 }
 const load = Module._load;
@@ -92,3 +92,5 @@ test('failed session persistence never reports a successful login', async () => 
   failFlush = true; await assert.rejects(a.login('campus1', 'Campus123'));
   assert.equal(a.user, undefined);
 });
+
+test('merchant is seeded with a verifier and reserved from public registration', async () => { const a = new AuthService(); await a.initialize({}); const user = await a.login('yueji_admin', 'Yueji2026'); assert.equal(user.role, 'merchant'); await assert.rejects(a.register('yueji_admin', 'x', 'Campus123', 'Campus123'), /保留/); });

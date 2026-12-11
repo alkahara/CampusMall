@@ -14,7 +14,7 @@ export class BudgetRepository {
     await this.store.executeSql('INSERT OR REPLACE INTO budgets(user_id, month, amount) VALUES (?, ?, ?)', [userId, month, amount]);
   }
   async spend(userId: number, start: number, end: number): Promise<number> {
-    const rows = await this.store.querySql("SELECT COALESCE(SUM(total_cents),0) FROM orders WHERE user_id = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ?", [userId, start, end]);
+    const rows = await this.store.querySql("SELECT COALESCE(SUM(total_cents),0) FROM orders WHERE user_id = ? AND status IN ('paid', 'shipped', 'completed') AND paid_at >= ? AND paid_at < ?", [userId, start, end]);
     try { return rows.goToNextRow() ? rows.getLong(0) : 0; } finally { rows.close(); }
   }
   async history(userId: number, now: Date): Promise<BudgetHistory> {
@@ -25,7 +25,7 @@ export class BudgetRepository {
     const days: MonthSpend[] = [];
     for (let day = 1; day <= now.getDate(); day++) { days.push({ label: String(day), amount: 0 }); }
     const rows = await this.store.querySql(`SELECT paid_at, total_cents FROM orders
-      WHERE user_id = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ?`,
+      WHERE user_id = ? AND status IN ('paid', 'shipped', 'completed') AND paid_at >= ? AND paid_at < ?`,
       [userId, new Date(now.getFullYear(), now.getMonth() - 5, 1).getTime(), new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime()]);
     try {
       while (rows.goToNextRow()) {

@@ -11,6 +11,13 @@ export interface OrderItem {
   quantity: number;
 }
 export interface Order {
+  shopId?: string;
+  hasUnreviewed?: boolean;
+  unreadSupport?: number;
+  carrier?: string;
+  trackingNumber?: string;
+  shippedAt?: number;
+  completedAt?: number;
   id: string;
   status: string;
   totalCents: number;
@@ -21,7 +28,10 @@ export interface Order {
 }
 
 export function orderStatus(status: string): string {
-  if (status === 'paid') { return '已支付'; }
+  if (status === 'paid') { return '待发货'; }
+  if (status === 'shipped') { return '待收货'; }
+  if (status === 'completed') { return '已完成'; }
+  if (status === 'refunded') { return '已退款'; }
   if (status === 'cancelled') { return '已取消'; }
   return '待支付';
 }

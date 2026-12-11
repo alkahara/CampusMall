@@ -96,7 +96,7 @@ export struct AssistantView {
               Image($rawfile('icons/assistant.svg')).width(32).height(32)
                 .padding(12).size({ width: 56, height: 56 }).backgroundColor('#F9EBED').borderRadius(18)
               Text('今天想淘点什么？').fontSize(26).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
-              Text('告诉我预算和用途，\n帮你挑选合适的校园好物。').fontSize(15).lineHeight(24).fontColor('#6B5E59')
+              Text('告诉我预算和用途，\n帮你在悦集挑选合适的好物。').fontSize(15).lineHeight(24).fontColor('#6B5E59')
             }.alignItems(HorizontalAlign.Start).width('100%').padding({ top: 24, bottom: 24 })
             Column({ space: 10 }) {
               Text('试着这样问').fontSize(12).fontColor('#6B5E59').margin({ bottom: 2 })

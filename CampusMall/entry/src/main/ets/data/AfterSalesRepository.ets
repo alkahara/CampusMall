@@ -20,7 +20,7 @@ export class AfterSalesRepository {
     const rows = await this.store.querySql("SELECT id FROM orders WHERE id = ? AND user_id = ? AND status = 'paid'", [orderId, userId]);
     try { if (!rows.goToNextRow()) { throw new Error('仅能申请本人已支付订单的售后'); } }
     finally { rows.close(); }
-    // The insert and review removal are one atomic statement through the database trigger.
+    // Legacy callers submit a pending refund; the commerce repository handles review decisions.
     await this.store.executeSql('INSERT OR IGNORE INTO after_sales(order_id, user_id, reason, created_at) VALUES (?, ?, ?, ?)',
       [orderId, userId, text, Date.now()]);
   }

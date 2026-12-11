@@ -1,5 +1,5 @@
 ---
-name: 校园好物 CampusMall
+name: 悦集 CampusMall
 description: 校园商品浏览、交易演示与AI购物助手
 colors:
   primary: "#C8102E"
@@ -25,7 +25,7 @@ spacing:
   large: 24vp
 ---
 
-# 校园好物界面规范
+# 悦集界面规范
 
 模式为 Operate。用户授权自主完成，本次按评分与演示场景直接设计。
 

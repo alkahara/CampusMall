@@ -1,4 +1,6 @@
 export interface User {
+  role?: string;
+  shopId?: string;
   id: number;
   account: string;
   nickname: string;

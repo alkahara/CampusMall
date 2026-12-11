@@ -1,3 +1,5 @@
+import { productShop } from '../data/Shops';
+import { ShopView } from './ShopView';
 import { ThinkLaterButton } from './ThinkLaterView';
 import { PurchaseBudget } from './PurchaseBudget';
 import { ReviewsView } from './ReviewsView';
@@ -16,9 +18,16 @@ export struct ProductDetail {
   @Prop favorite: boolean = false;
   @Prop favoriteBusy: boolean = false;
   onFavorite: (quantity: number) => void = () => {};
+  @State viewingShop: boolean = false;
+  onOpenProduct: (product: Product) => void = () => {};
   @State quantity: number = 1;
   aboutToAppear(): void { this.quantity = this.initialQuantity; }
   build() {
+    Column() {
+      if (this.viewingShop) {
+        ShopView({ shopId: productShop(this.product).id, onBack: () => { this.viewingShop = false; },
+          onOpen: (product: Product) => { this.viewingShop = false; this.quantity = 1; this.onOpenProduct(product); } })
+      } else {
     Column() {
       Row({ space: 8 }) {
         Button({ type: ButtonType.Normal }) {
@@ -37,6 +46,7 @@ export struct ProductDetail {
             Text('¥ ' + formatPrice(this.product.priceCents)).fontSize(30).fontWeight(FontWeight.Bold).fontColor('#C8102E')
             Text(this.product.description).fontSize(16).lineHeight(25).fontColor('#6B5E59')
           }.alignItems(HorizontalAlign.Start).width('100%')
+          Button(productShop(this.product).name + ' · 进店逛逛').width('100%').height(44).backgroundColor(Color.White).fontColor('#C8102E').onClick(() => { this.viewingShop = true; })
           Divider().color('#E8DFD9')
           Column({ space: 10 }) {
             Text('商品信息').fontSize(17).fontWeight(FontWeight.Medium).fontColor('#2B1A17')
@@ -83,5 +93,7 @@ export struct ProductDetail {
           .enabled(!this.busy).backgroundColor('#C8102E').onClick(() => { this.onBuy(this.product, this.quantity); })
       }.padding({ left: 20, right: 20, top: 10, bottom: 14 }).width('100%').backgroundColor(Color.White)
     }.width('100%').height('100%').backgroundColor('#FAF7F2')
+      }
+    }.width('100%').height('100%')
   }
 }

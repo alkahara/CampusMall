@@ -1,9 +1,15 @@
+import { SHOPS, productShop } from '../data/Shops';
 import { PurchaseBudget } from './PurchaseBudget';
 import { CartItem, cartQuantity, cartTotal } from '../model/CartItem';
 import { Product, formatPrice } from '../model/Product';
 
 @Component
 export struct CartView {
+  private groupedItems(): CartItem[] {
+    const result: CartItem[] = [];
+    for (const shop of SHOPS) { result.push(...this.items.filter(item => productShop(item.product).id === shop.id)); }
+    return result;
+  }
   @Prop userId: number = 0;
   @Prop budgetRevision: number = 0;
   @State managing: boolean = false;
@@ -43,9 +49,13 @@ export struct CartView {
             .enabled(!this.busy).onClick(() => { this.managing = !this.managing; })
         }.width('100%').padding(16)
         List({ space: 12 }) {
-          ForEach(this.items, (item: CartItem) => {
+          ForEach(this.groupedItems(), (item: CartItem) => {
             ListItem() {
               Column({ space: 12 }) {
+                if (this.items.find(entry => productShop(entry.product).id === productShop(item.product).id)?.product.id === item.product.id) {
+                  Text(productShop(item.product).name).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#2B1A17').width('100%')
+                  Divider().color('#F3ECE7')
+                }
                 Row({ space: 10 }) {
                   Checkbox().select(item.selected).selectedColor('#C8102E').enabled(!this.busy)
                     .onChange((selected: boolean) => { if (selected !== item.selected) { this.onSelect(item.product.id, selected); } })

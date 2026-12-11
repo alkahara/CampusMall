@@ -102,6 +102,42 @@ export async function openDatabase(context: common.UIAbilityContext): Promise<re
       store.version = 8; store.commit();
     } catch (error) { store.rollBack(); throw error as Error; }
   }
-  if (store.version !== 8) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
+  if (store.version === 8) {
+    store.beginTransaction();
+    try {
+      await store.executeSql("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'customer'");
+      await store.executeSql("ALTER TABLE orders ADD COLUMN carrier TEXT NOT NULL DEFAULT ''");
+      await store.executeSql("ALTER TABLE orders ADD COLUMN tracking_number TEXT NOT NULL DEFAULT ''");
+      await store.executeSql('ALTER TABLE orders ADD COLUMN shipped_at INTEGER NOT NULL DEFAULT 0');
+      await store.executeSql('ALTER TABLE orders ADD COLUMN completed_at INTEGER NOT NULL DEFAULT 0');
+      await store.executeSql("ALTER TABLE after_sales ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
+      await store.executeSql("ALTER TABLE after_sales ADD COLUMN response TEXT NOT NULL DEFAULT ''");
+      await store.executeSql('ALTER TABLE after_sales ADD COLUMN handled_at INTEGER NOT NULL DEFAULT 0');
+      await store.executeSql('DROP TRIGGER IF EXISTS after_sales_delete_reviews');
+      await store.executeSql('DROP TRIGGER IF EXISTS reviews_validate_order');
+      await store.executeSql("UPDATE orders SET status = 'completed', completed_at = created_at WHERE status = 'paid' AND EXISTS (SELECT 1 FROM reviews WHERE reviews.order_id = orders.id)");
+      await store.executeSql(`CREATE TRIGGER reviews_validate_order BEFORE INSERT ON reviews
+        WHEN NOT EXISTS (SELECT 1 FROM orders o JOIN order_items i ON i.order_id = o.id
+          WHERE o.id = NEW.order_id AND o.user_id = NEW.user_id AND o.status = 'completed' AND i.product_id = NEW.product_id)
+        BEGIN SELECT RAISE(ABORT, '仅本人已完成订单可以评价'); END`);
+      await store.executeSql(`CREATE TABLE support_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL, sender_id INTEGER NOT NULL,
+        body TEXT NOT NULL, created_at INTEGER NOT NULL, is_read INTEGER NOT NULL DEFAULT 0)`);
+      store.version = 9; store.commit();
+    } catch (error) { store.rollBack(); throw error as Error; }
+  }
+  if (store.version === 9) {
+    store.beginTransaction();
+    try {
+      await store.executeSql("ALTER TABLE users ADD COLUMN shop_id TEXT NOT NULL DEFAULT ''");
+      await store.executeSql("UPDATE users SET shop_id = 'digital' WHERE role = 'merchant'");
+      await store.executeSql("ALTER TABLE orders ADD COLUMN shop_id TEXT NOT NULL DEFAULT 'digital'");
+      await store.executeSql("ALTER TABLE orders ADD COLUMN checkout_id TEXT NOT NULL DEFAULT ''");
+      await store.executeSql('CREATE INDEX orders_shop_created ON orders(shop_id, created_at)');
+      await store.executeSql('CREATE INDEX orders_checkout ON orders(user_id, checkout_id)');
+      store.version = 10; store.commit();
+    } catch (error) { store.rollBack(); throw error as Error; }
+  }
+  if (store.version !== 10) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
   return store;
 }

@@ -35,7 +35,7 @@ export struct AuthView {
   build() {
     Scroll() {
       Column({ space: 16 }) {
-        Text(this.registering ? '认识一下，校园新朋友' : '欢迎回到校园好物')
+        Text(this.registering ? '认识一下，校园新朋友' : '欢迎回到悦集')
           .fontSize(25).fontWeight(FontWeight.Bold).fontColor('#2B1A17').width('100%')
         Text('本地演示账号 · 数据仅保存在当前设备').fontSize(13).fontColor('#6B5E59').width('100%')
         Column({ space: 8 }) {

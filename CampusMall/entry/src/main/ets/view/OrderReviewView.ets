@@ -9,6 +9,7 @@ export struct OrderReviewView {
   @Prop item: OrderItem;
   @Prop userId: number = 0;
   @Prop orderId: string = '';
+  onChanged: () => void = () => {};
   private repository?: ReviewRepository;
   @State review?: Review = undefined;
   @State eligible: boolean = false;
@@ -34,7 +35,7 @@ export struct OrderReviewView {
     this.submitting = true; this.error = '';
     try {
       await this.repository.add(this.userId, this.orderId, this.item.productId, this.rating, this.content);
-      this.content = ''; this.editing = false;
+      this.content = ''; this.editing = false; this.onChanged();
       await this.load();
     } catch (error) { this.error = (error as Error).message || '评价提交失败，请重试'; }
     finally { this.submitting = false; }
@@ -73,7 +74,7 @@ export struct OrderReviewView {
             .enabled(!this.submitting && this.content.trim().length > 0).onClick(() => { this.submit(); })
         }.width('100%')
       } else if (!this.eligible && !this.error) {
-        Text('当前订单未支付或已申请退款，无法评价').fontSize(12).fontColor('#6B5E59')
+        Text('确认收货并完成订单后才可评价').fontSize(12).fontColor('#6B5E59')
       }
       if (this.error) {
         Text(this.error).fontSize(13).fontColor('#C8102E')

@@ -53,7 +53,6 @@ export struct ReviewsView {
         Button('重新读取').fontSize(12).backgroundColor('#F9EBED').fontColor('#C8102E')
           .enabled(!this.loading).onClick(() => { this.load(); })
       }
-      Text('评价保存在本机，仅供本地演示').fontSize(11).fontColor('#6B5E59')
     }.id('product-reviews').alignItems(HorizontalAlign.Start).padding(16).width('100%').backgroundColor(Color.White).borderRadius(14)
   }
 }
