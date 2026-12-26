@@ -1,3 +1,4 @@
+import { ManagementView } from './ManagementView';
 import { shopById } from '../data/Shops';
 import { authService } from '../service/AuthService';
 import { common } from '@kit.AbilityKit';
@@ -12,6 +13,7 @@ export struct MerchantView {
   onLogout: () => void = () => {};
   @State orders: MerchantOrder[] = [];
   @State tab: number = 0;
+  @State managingProducts: boolean = false;
   @State filter: string = 'all';
   @State keyword: string = '';
   @State selected?: MerchantOrder = undefined;
@@ -52,7 +54,10 @@ export struct MerchantView {
         Button('退出登录').enabled(!this.busy).onClick(this.onLogout)
       }.width('100%')
       if (this.error) { Text(this.error).fontColor('#C8102E') }
-      if (this.selected && this.chatting) {
+      Button(this.managingProducts ? '返回订单工作台' : '商品管理').onClick(() => { this.managingProducts = !this.managingProducts; })
+      if (this.managingProducts) {
+        ManagementView({ mode: 'merchant', onBack: () => { this.managingProducts = false; } }).layoutWeight(1)
+      } else if (this.selected && this.chatting) {
         Button('返回').onClick(() => { this.chatting = false; this.refresh(); })
         SupportView({ orderId: this.selected.id, userId: this.userId }).layoutWeight(1)
       } else if (this.selected) {

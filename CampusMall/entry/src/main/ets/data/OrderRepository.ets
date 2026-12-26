@@ -77,6 +77,13 @@ export class OrderRepository {
           if (!current || !current.selected || current.quantity !== item.quantity || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99 || validated.some(v => v.product.id === item.product.id)) {
             throw new Error('购物车内容已变化，请返回后重新结算');
           }
+          const rows = await this.store.querySql('SELECT p.price_cents, p.stock, p.active, s.active FROM products p JOIN shops s ON s.id = p.shop_id WHERE p.id = ?', [current.product.id]);
+          try {
+            if (!rows.goToNextRow() || rows.getLong(2) !== 1 || rows.getLong(3) !== 1) { throw new Error('商品已下架或店铺已停用，请刷新后重选'); }
+            if (rows.getLong(0) !== item.product.priceCents) { throw new Error('商品价格已变化，请返回购物车刷新后结算'); }
+            if (rows.getLong(1) < item.quantity) { throw new Error('商品库存不足，请减少数量'); }
+          } finally { rows.close(); }
+          await this.store.executeSql('UPDATE products SET stock = stock - ? WHERE id = ?', [item.quantity, current.product.id]);
           validated.push(current);
         }
         const snapshot: OrderAddress = { recipient: address.recipient, phone: address.phone, detail: address.detail };
@@ -84,9 +91,9 @@ export class OrderRepository {
         for (const shop of SHOPS) {
           const group = validated.filter(item => productShop(item.product).id === shop.id);
           if (group.length === 0) { continue; }
-          const lines: OrderItem[] = group.map(item => ({ productId: item.product.id, name: item.product.name, image: item.product.image, priceCents: item.product.priceCents, quantity: item.quantity }));
+          const lines: OrderItem[] = group.map((item: CartItem): OrderItem => ({ productId: item.product.id, name: item.product.name, image: item.product.image, priceCents: item.product.priceCents, quantity: item.quantity }));
           const order: Order = { id: id + '-' + shop.id, shopId: shop.id, status: 'pending', totalCents: lines.reduce((sum, line) => sum + line.priceCents * line.quantity, 0), address: snapshot, remark: remark.trim().substring(0, 200), createdAt: Date.now(), items: lines };
-          await this.store.insert('orders', { id: order.id, user_id: userId, shop_id: shop.id, checkout_id: id, status: order.status, total_cents: order.totalCents, address_json: JSON.stringify(snapshot), remark: order.remark, created_at: order.createdAt });
+          await this.store.insert('orders', { id: order.id, user_id: userId, shop_id: shop.id, checkout_id: id, inventory_reserved: 1, status: order.status, total_cents: order.totalCents, address_json: JSON.stringify(snapshot), remark: order.remark, created_at: order.createdAt });
           for (const line of lines) {
             await this.store.insert('order_items', { order_id: order.id, product_id: line.productId, name: line.name, image: line.image, price_cents: line.priceCents, quantity: line.quantity });
             if (!directPurchase) { await this.store.delete(new relationalStore.RdbPredicates('cart_items').equalTo('user_id', userId).equalTo('product_id', line.productId)); }

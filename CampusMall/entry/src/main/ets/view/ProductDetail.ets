@@ -1,3 +1,4 @@
+import { available, availabilityText } from '../data/Inventory';
 import { productShop } from '../data/Shops';
 import { ShopView } from './ShopView';
 import { ThinkLaterButton } from './ThinkLaterView';
@@ -44,6 +45,7 @@ export struct ProductDetail {
             Text(this.product.tag).fontSize(12).fontColor('#C8102E')
             Text(this.product.name).id('detail-name').fontSize(26).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
             Text('¥ ' + formatPrice(this.product.priceCents)).fontSize(30).fontWeight(FontWeight.Bold).fontColor('#C8102E')
+            Text(availabilityText(this.product)).fontSize(13).fontColor(available(this.product)?'#6B5E59':'#C8102E')
             Text(this.product.description).fontSize(16).lineHeight(25).fontColor('#6B5E59')
           }.alignItems(HorizontalAlign.Start).width('100%')
           Button(productShop(this.product).name + ' · 进店逛逛').width('100%').height(44).backgroundColor(Color.White).fontColor('#C8102E').onClick(() => { this.viewingShop = true; })
@@ -64,7 +66,7 @@ export struct ProductDetail {
             Text(String(this.quantity)).width(30).textAlign(TextAlign.Center)
             Button({ type: ButtonType.Normal }) {
               Image($rawfile('icons/plus.svg')).width(18).height(18)
-            }.width(36).height(34).padding(0).borderRadius(10).accessibilityText('增加数量').enabled(!this.busy && this.quantity < 99)
+            }.width(36).height(34).padding(0).borderRadius(10).accessibilityText('增加数量').enabled(!this.busy && this.quantity < Math.min(99,this.product.stock === undefined ? 99 : this.product.stock))
               .backgroundColor('#F9EBED').fontColor('#C8102E').onClick(() => { this.quantity++; })
           }.width('100%')
           Column({ space: 16 }) {
@@ -88,9 +90,9 @@ export struct ProductDetail {
           .enabled(!this.favoriteBusy).accessibilityText(this.favorite ? '取消收藏' : '收藏商品')
           .onClick(() => { this.onFavorite(this.quantity); })
         Button(this.busy ? '正在添加…'  : '加入购物车').id('add-to-cart').layoutWeight(1).height(46).fontSize(13).padding({ left: 4, right: 4 })
-          .enabled(!this.busy).backgroundColor('#F9EBED').fontColor('#C8102E').onClick(() => { this.onAdd(this.product, this.quantity); })
-        Button('直接付款').id('buy-now').layoutWeight(1).height(46).fontSize(13).padding({ left: 4, right: 4 })
-          .enabled(!this.busy).backgroundColor('#C8102E').onClick(() => { this.onBuy(this.product, this.quantity); })
+          .enabled(!this.busy && available(this.product)).backgroundColor('#F9EBED').fontColor('#C8102E').onClick(() => { this.onAdd(this.product, this.quantity); })
+        Button(available(this.product)?'直接付款':availabilityText(this.product)).id('buy-now').layoutWeight(1).height(46).fontSize(13).padding({ left: 4, right: 4 })
+          .enabled(!this.busy && available(this.product)).backgroundColor('#C8102E').onClick(() => { this.onBuy(this.product, this.quantity); })
       }.padding({ left: 20, right: 20, top: 10, bottom: 14 }).width('100%').backgroundColor(Color.White)
     }.width('100%').height('100%').backgroundColor('#FAF7F2')
       }

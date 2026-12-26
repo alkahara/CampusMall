@@ -1,3 +1,4 @@
+import { available } from '../data/Inventory';
 import { SHOPS, productShop } from '../data/Shops';
 import { PurchaseBudget } from './PurchaseBudget';
 import { CartItem, cartQuantity, cartTotal } from '../model/CartItem';
@@ -65,6 +66,7 @@ export struct CartView {
                     Text(item.product.name).fontSize(15).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
                       .fontColor('#2B1A17').onClick(() => { this.onOpen(item.product); })
                     Text('¥ ' + formatPrice(item.product.priceCents)).fontSize(18).fontColor('#C8102E').fontWeight(FontWeight.Bold)
+                    if (!available(item.product)) { Text('商品已下架、售罄或店铺停用').fontSize(11).fontColor('#C8102E') }
                     Text('小计 ¥ ' + formatPrice(item.product.priceCents * item.quantity)).fontSize(12).fontColor('#6B5E59')
                   }.layoutWeight(1).alignItems(HorizontalAlign.Start)
                 }.width('100%')

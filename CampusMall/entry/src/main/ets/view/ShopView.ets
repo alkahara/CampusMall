@@ -1,3 +1,4 @@
+import { available } from '../data/Inventory';
 import { shopById, productShop } from '../data/Shops';
 import { PRODUCTS } from '../data/Catalog';
 import { Product, formatPrice } from '../model/Product';
@@ -15,7 +16,7 @@ export struct ShopView {
       Text(shopById(this.shopId).name).fontSize(26).fontWeight(FontWeight.Bold).fontColor('#2B1A17')
       Text(shopById(this.shopId).description).fontSize(14).fontColor('#6B5E59')
       List({ space: 12 }) {
-        ForEach(PRODUCTS.filter(product => productShop(product).id === this.shopId), (product: Product) => {
+        ForEach(PRODUCTS.filter(available).filter(product => productShop(product).id === this.shopId), (product: Product) => {
           ListItem() {
             Row({ space: 12 }) {
               Image($rawfile(product.image)).width(80).height(90).objectFit(ImageFit.Cover).borderRadius(10)

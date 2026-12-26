@@ -24,11 +24,15 @@ export class AuthService {
   private async load(context: common.UIAbilityContext): Promise<void> {
     const store = await openDatabase(context);
     this.users = new UserRepository(store);
-    for (const shop of SHOPS) {
+    for (const shop of SHOPS.filter(shop => ['digital', 'apparel', 'home'].includes(shop.id))) {
       if (!(await this.users.byAccount(shop.account))) {
         const salt = await newSalt();
         await this.users.add(shop.account, shop.name, salt, await passwordHash('Yueji2026', salt, 100000), 100000, 'merchant', shop.id);
       }
+    }
+    if (!(await this.users.byAccount('yueji_platform'))) {
+      const salt = await newSalt();
+      await this.users.add('yueji_platform', '悦集平台管理员', salt, await passwordHash('Yueji2026', salt, 100000), 100000, 'admin');
     }
     this.settings = await preferences.getPreferences(context, { name: 'campusmall_session' });
     const id = await this.settings.get('userId', 0) as number;
@@ -37,7 +41,7 @@ export class AuthService {
   }
   get user(): User | undefined { return this.current; }
   async register(account: string, nickname: string, password: string, confirmation: string): Promise<void> {
-    if (SHOPS.some(shop => shop.account === account.trim().toLowerCase())) { throw new Error('此账号为商家保留账号'); }
+    if (account.trim().toLowerCase() === 'yueji_platform' || SHOPS.some(shop => shop.account === account.trim().toLowerCase())) { throw new Error('此账号为商家保留账号'); }
     const issue = accountError(account) || nicknameError(nickname) || passwordError(password) ||
       (password !== confirmation ? '两次输入的密码不一致' : '');
     if (issue) { throw new Error(issue); }

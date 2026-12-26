@@ -4,6 +4,9 @@ export interface Category {
   subtitle: string;
 }
 export interface Product {
+  shopId?: string;
+  stock?: number;
+  active?: boolean;
   id: string;
   categoryId: string;
   name: string;

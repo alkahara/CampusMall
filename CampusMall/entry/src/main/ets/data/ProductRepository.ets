@@ -1,3 +1,4 @@
+import { available } from './Inventory';
 import { CatalogPage, Product } from '../model/Product';
 import { PRODUCTS } from './Catalog';
 export const PAGE_SIZE: number = 6;
@@ -38,10 +39,10 @@ export class ProductRepository {
     let ordered: Product[];
     if (normalized.length > 0) {
       const aliases = SEARCH_ALIASES.find((group: string[]) => group.includes(normalized)) || [];
-      ordered = PRODUCTS.filter((item: Product) => searchScore(item, normalized, aliases) > 0)
+      ordered = PRODUCTS.filter(available).filter((item: Product) => searchScore(item, normalized, aliases) > 0)
         .sort((a: Product, b: Product) => searchScore(b, normalized, aliases) - searchScore(a, normalized, aliases));
     } else {
-      const filtered = PRODUCTS.filter((item: Product) => category === 'featured' || item.categoryId === category);
+      const filtered = PRODUCTS.filter(available).filter((item: Product) => category === 'featured' || item.categoryId === category);
       const shift = filtered.length === 0 ? 0 : (revision * 3) % filtered.length;
       ordered = filtered.slice(shift).concat(filtered.slice(0, shift));
     }

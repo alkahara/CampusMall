@@ -1,3 +1,4 @@
+import { ManagementView } from '../view/ManagementView';
 import { MerchantView } from '../view/MerchantView';
 import { ThinkLaterView } from '../view/ThinkLaterView';
 import { BudgetCard } from '../view/BudgetCard';
@@ -50,6 +51,7 @@ struct Index {
   @State cartBusy: boolean = false;
   @State cartError: string = '';
   @State section: number = 0;
+  @State openingShop: boolean = false;
   @State visitedSections: number[] = [0];
   @State user?: User = undefined;
   @State ready: boolean = false;
@@ -329,6 +331,7 @@ struct Index {
         Button('重试').onClick(() => { this.ready ? this.logout() : this.loadSession(); })
       }
       if (this.user) {
+        Button('申请开店 / 查看申请').width('100%').backgroundColor('#F9EBED').fontColor('#C8102E').onClick(() => { this.openingShop = true; })
         BudgetCard({ onThink: () => { this.navigator.pushPath({ name: 'think-later' }); }, revision: this.budgetRevision, userId: this.user.id, onOpen: () => { this.navigator.pushPath({ name: 'budget' }); } })
         Column() {
           Row() {
@@ -402,7 +405,11 @@ struct Index {
   }
   build() {
     Stack() {
-      if (this.user?.role === 'merchant') {
+      if (this.user?.role === 'admin') {
+        ManagementView({ mode: 'admin', onBack: () => { this.logout(); } })
+      } else if (this.openingShop) {
+        ManagementView({ mode: 'apply', onBack: () => { this.openingShop = false; } })
+      } else if (this.user?.role === 'merchant') {
         MerchantView({ userId: this.user.id, onLogout: () => { this.logout(); } })
       } else {
       Navigation(this.paths) {

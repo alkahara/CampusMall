@@ -1,3 +1,6 @@
+import { PRODUCTS } from './Catalog';
+import { SHOPS, productShop } from './Shops';
+import { refreshInventory } from './Inventory';
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
 import { migrateLegacyAfterSales } from './AfterSalesRepository';
@@ -138,6 +141,23 @@ export async function openDatabase(context: common.UIAbilityContext): Promise<re
       store.version = 10; store.commit();
     } catch (error) { store.rollBack(); throw error as Error; }
   }
-  if (store.version !== 10) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
+  if (store.version === 10) {
+    store.beginTransaction();
+    try {
+      await store.executeSql('CREATE TABLE shops(id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, account TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)');
+      for (const shop of SHOPS) { await store.insert('shops', { id: shop.id, name: shop.name, description: shop.description, account: shop.account, active: 1 }); }
+      await store.executeSql('CREATE TABLE products(id TEXT PRIMARY KEY, shop_id TEXT NOT NULL, body TEXT NOT NULL, price_cents INTEGER NOT NULL CHECK(price_cents > 0), stock INTEGER NOT NULL CHECK(stock >= 0), active INTEGER NOT NULL DEFAULT 1)');
+      for (const product of PRODUCTS) { await store.insert('products', { id: product.id, shop_id: productShop(product).id, body: JSON.stringify(product), price_cents: product.priceCents, stock: 100, active: 1 }); }
+      await store.executeSql("CREATE TABLE shop_applications(user_id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', response TEXT NOT NULL DEFAULT '')");
+      await store.executeSql('ALTER TABLE orders ADD COLUMN inventory_reserved INTEGER NOT NULL DEFAULT 0');
+      await store.executeSql(`CREATE TRIGGER restore_inventory AFTER UPDATE OF status ON orders
+        WHEN (OLD.status = 'pending' AND NEW.status = 'cancelled') OR (OLD.status = 'paid' AND NEW.status = 'refunded')
+        BEGIN UPDATE products SET stock = stock + (SELECT quantity FROM order_items WHERE order_id = NEW.id AND product_id = products.id)
+          WHERE id IN (SELECT product_id FROM order_items WHERE order_id = NEW.id) AND NEW.inventory_reserved = 1; END`);
+      store.version = 11; store.commit();
+    } catch (error) { store.rollBack(); throw error as Error; }
+  }
+  if (store.version !== 11) { throw new Error('数据库版本不兼容，请保留数据并联系开发者'); }
+  await refreshInventory(store);
   return store;
 }
