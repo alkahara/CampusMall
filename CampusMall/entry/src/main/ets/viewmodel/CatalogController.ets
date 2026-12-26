@@ -5,6 +5,7 @@ export class CatalogController {
   private publish: (snapshot: CatalogSnapshot) => void;
   private category: string = 'featured';
   private keyword: string = '';
+  private sort: number = 0;
   private generation: number = 0;
   private replaceOnFetch: boolean = false;
   private state: CatalogSnapshot = {
@@ -21,8 +22,9 @@ export class CatalogController {
       hasMore: this.state.hasMore, revision: this.state.revision, error: this.state.error
     });
   }
-  async select(category: string, keyword: string): Promise<void> {
+  async select(category: string, keyword: string, sort: number = 0): Promise<void> {
     this.category = category; this.keyword = keyword; this.state.revision = 0;
+    this.sort = sort;
     await this.reset(false);
   }
   async refresh(): Promise<void> {
@@ -50,7 +52,7 @@ export class CatalogController {
   }
   private async fetch(request: number, offset: number): Promise<void> {
     try {
-      const page = await this.repository.query(this.category, this.keyword, offset, this.state.revision);
+      const page = await this.repository.query(this.category, this.keyword, offset, this.state.revision, this.sort);
       // 选择新分类、搜索或刷新后丢弃旧请求，避免数据串页。
       if (request !== this.generation) { return; }
       const retained: Product[] = this.replaceOnFetch ? [] : this.state.items;

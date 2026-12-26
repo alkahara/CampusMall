@@ -1,9 +1,38 @@
 import { Product } from '../model/Product';
+export interface ProductListEntry {
+  product: Product;
+  key: string;
+}
+
 export class ProductDataSource implements IDataSource {
   private items: Product[] = [];
   private listeners: DataChangeListener[] = [];
-  totalCount(): number { return this.items.length; }
-  getData(index: number): Product { return this.items[index]; }
+  private recommendations: Product[] = [];
+  private recommendationCount: number = 0;
+  totalCount(): number { return this.recommendationCount || this.items.length; }
+  getData(index: number): ProductListEntry {
+    if (this.recommendationCount === 0) {
+      const product = this.items[index];
+      return { product: product, key: product.id };
+    }
+    const size = this.recommendations.length;
+    const round = Math.floor(index / size);
+    const product = this.recommendations[(index + round * 3) % size];
+    return { product: product, key: product.id + ':' + index };
+  }
+  setRecommendations(products: Product[]): void {
+    this.recommendations = products;
+    this.recommendationCount = products.length > 0 ? 24 : 0;
+    this.listeners.forEach((listener: DataChangeListener) => listener.onDataReloaded());
+  }
+  extendRecommendations(): void {
+    if (this.recommendationCount === 0) { return; }
+    const start = this.recommendationCount;
+    this.recommendationCount += 24;
+    for (let index = start; index < this.recommendationCount; index++) {
+      this.listeners.forEach((listener: DataChangeListener) => listener.onDataAdd(index));
+    }
+  }
   registerDataChangeListener(listener: DataChangeListener): void {
     if (!this.listeners.includes(listener)) { this.listeners.push(listener); }
   }

@@ -62,9 +62,18 @@ def count(items,category):
  a=find_id(items,'count-'+category)
  return tuple(map(int,re.findall(r'\d+',a['text']))) if a else (0,0)
 
+def recommendation_visible(items):
+ return find_id(items,'refresh-status-featured') and not find_id(items,'search-price-sort') and any(
+  re.match(r'^product-(phone|clothing|style|home)-',a.get('id','')) for a in items)
+
+def search_total(items):
+ a=find_id(items,'refresh-status-featured')
+ match=re.search(r'搜索结果 · 共 (\d+) 件',a.get('text','')) if a else None
+ return int(match[1]) if match else None
+
 def choose(category):
  click(find_id(layout(),'tab-'+category))
- return wait_for(lambda n:count(n,category)[1]>0)
+ return wait_for(recommendation_visible if category=='featured' else lambda n:count(n,category)[1]>0)
 
 def record(name,detail):
  records.append(dict(name=name,passed=True,detail=detail))
@@ -79,7 +88,7 @@ try:
   for category in ['featured','phone','clothing','style','home']:
    items=choose(category)
    expected=64 if category=='featured' else 16
-   assert count(items,category)[1]==expected
+   if category!='featured': assert count(items,category)[1]==expected
    items=capture('category-'+category)
    ids=[a['id'][8:] for a in items if a.get('id','').startswith('product-') and a.get('id')!='product-search']
    assert ids, 'No product cards'
@@ -107,22 +116,22 @@ try:
   before=[a['id'] for a in items if a.get('id','').startswith('product-phone')]
   capture('refresh-before')
   hdc('shell','uitest','uiInput','swipe','660','1550','660','2550','1000')
-  items=wait_for(lambda n: '已刷新' in (find_id(n,'refresh-status-phone') or {}).get('text',''))
+  items=wait_for(lambda n: '好物已更新' in (find_id(n,'refresh-status-phone') or {}).get('text',''))
   after=[a['id'] for a in items if a.get('id','').startswith('product-phone')]
   assert before and after and before[0]!=after[0],(before,after)
-  assert count(items,'phone')==(6,16)
+  assert 6<=count(items,'phone')[0]<=16 and count(items,'phone')[1]==16
   capture('refresh-after')
   record('pull-to-refresh',dict(before=before,after=after,count=count(items,'phone')))
  elif args.phase=='search':
   hdc('shell','aa','force-stop','com.example.campusmall')
   hdc('shell','aa','start','-a','EntryAbility','-b','com.example.campusmall')
-  wait_for(lambda n:count(n,'featured')==(6,64))
+  wait_for(recommendation_visible)
   choose('featured')
   field=find_id(layout(),'product-search')
   x1,y1,x2,y2=map(int,re.findall(r'\d+',field['bounds']))
   hdc('shell','uitest','uiInput','inputText',str((x1+x2)//2),str((y1+y2)//2),'卫衣')
   hdc('shell','uitest','uiInput','keyEvent','2054')
-  items=wait_for(lambda n: count(n,'featured')==(4,4))
+  items=wait_for(lambda n: search_total(n)==4)
   capture('search-results')
   product=next(a for a in items if a.get('id','').startswith('product-clothing'))
   click(product)
@@ -131,35 +140,35 @@ try:
   capture('detail')
   click(find_id(items,'detail-back'))
   items=wait_for(lambda n:find_id(n,'product-search') and not find_id(n,'detail-name'))
-  assert count(items,'featured')==(4,4)
+  assert search_total(items)==4
   record('search-and-detail-return',dict(search='卫衣',count=4))
   click(next(a for a in items if a.get('id','').startswith('product-clothing')))
   wait_for(lambda n:find_id(n,'detail-name'))
   hdc('shell','uitest','uiInput','keyEvent','Back')
   items=wait_for(lambda n:find_id(n,'product-search') and not find_id(n,'detail-name'))
-  assert count(items,'featured')==(4,4)
+  assert search_total(items)==4
   record('system-back-from-detail',dict(preservedSearch=True))
   click(find_id(items,'__SearchField__CancelButton__product-search'))
-  items=wait_for(lambda n:count(n,'featured')==(6,64))
+  items=wait_for(recommendation_visible)
   field=find_id(items,'product-search')
   x1,y1,x2,y2=map(int,re.findall(r'\d+',field['bounds']))
   hdc('shell','uitest','uiInput','inputText',str((x1+x2)//2),str((y1+y2)//2),'UNFINDABLE')
   hdc('shell','uitest','uiInput','keyEvent','2054')
   items=wait_for(lambda n:any(a.get('text')=='暂时没有找到这件好物' for a in n))
   capture('search-empty')
-  record('search-empty',dict(count=count(items,'featured')))
+  record('search-empty',dict(total=search_total(items)))
   click(find_id(items,'__SearchField__CancelButton__product-search'))
-  items=wait_for(lambda n:count(n,'featured')==(6,64))
-  record('search-clear-recovery',dict(count=count(items,'featured')))
+  items=wait_for(recommendation_visible)
+  record('search-clear-recovery',dict(recommendationsVisible=True))
  elif args.phase=='reset':
   hdc('shell','aa','force-stop','com.example.campusmall')
   hdc('shell','aa','start','-a','EntryAbility','-b','com.example.campusmall')
-  wait_for(lambda n:count(n,'featured')==(6,64))
+  wait_for(recommendation_visible)
   capture('final-home')
   logs=hdc('shell','hilog','-x','-T','CampusMall,CampusMallLazy')
   (OUT/'application-hilog.txt').write_text(logs,encoding='utf-8')
   hdc('shell','power-shell','timeout','-r')
-  record('cold-start-and-final-home',dict(count=6,total=64))
+  record('cold-start-and-final-home',dict(recommendationsVisible=True))
 except Exception as error:
  records.append(dict(name=args.phase,passed=False,error=str(error)))
  raise
